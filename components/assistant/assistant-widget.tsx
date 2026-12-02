@@ -176,6 +176,11 @@ export function AssistantWidget() {
   const [isMuted, setIsMuted] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const latestAssistantMsgRef = useRef<HTMLDivElement | null>(null);
+  const prevMessageCountRef = useRef<number>(0);
+  const userScrolledDuringTurnRef = useRef<boolean>(false);
+  const expectedScrollTopRef = useRef<number>(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
@@ -202,9 +207,49 @@ export function AssistantWidget() {
     }
   }, [isMuted]);
 
-  // Auto-scroll to bottom on new tokens/messages
+  // Smart scroll: follow new turns and short replies, but stop before pushing a long reply's top off-screen
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+
+    const container = messagesContainerRef.current;
+    if (!container) return;
+
+    const isNewTurn = messages.length > prevMessageCountRef.current;
+    if (isNewTurn) {
+      prevMessageCountRef.current = messages.length;
+      userScrolledDuringTurnRef.current = false;
+    } else if (messages.length < prevMessageCountRef.current) {
+      prevMessageCountRef.current = messages.length;
+      userScrolledDuringTurnRef.current = false;
+      container.scrollTop = 0;
+      return;
+    }
+
+    if (userScrolledDuringTurnRef.current) return;
+
+    const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
+    const latestAssistantEl = latestAssistantMsgRef.current;
+    const lastMsg = messages[messages.length - 1];
+
+    if (latestAssistantEl && lastMsg?.role === 'assistant') {
+      const containerRect = container.getBoundingClientRect();
+      const msgRect = latestAssistantEl.getBoundingClientRect();
+      const topOffsetInViewport = msgRect.top - containerRect.top;
+      const maxAllowedForStart = Math.max(0, container.scrollTop + (topOffsetInViewport - 12));
+      const targetScrollTop = Math.min(maxScrollTop, maxAllowedForStart);
+
+      if (targetScrollTop > container.scrollTop + 2 || isNewTurn) {
+        expectedScrollTopRef.current = targetScrollTop;
+        container.scrollTo({
+          top: targetScrollTop,
+          behavior: isNewTurn ? 'smooth' : 'auto',
+        });
+      }
+      return;
+    }
+
+    if (isNewTurn) {
+      expectedScrollTopRef.current = maxScrollTop;
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [messages, statusText, isOpen]);
@@ -370,14 +415,29 @@ export function AssistantWidget() {
               {/* Quick Action Pill Buttons */}
               <div className="flex items-center gap-2 flex-wrap justify-end">
                 <button
-                  onClick={() => handleSuggestionClick(defaultStarterOptions[0].query)}
+                  type="button"
+                  onClick={() =>
+                    handleSuggestionClick(
+                      user ? defaultStarterOptions[0].query : defaultStarterOptions[1].query,
+                    )
+                  }
                   className="rounded-full border border-blue-fixed dark:border-blue-fixed-light bg-white dark:bg-slate-900 text-blue-fixed dark:text-blue-fixed-light px-3.5 py-1.5 text-xs font-medium hover:bg-blue-fixed/10 dark:hover:bg-blue-fixed/20 shadow-md transition-all flex items-center gap-1.5 active:scale-95"
                 >
-                  <Search className="w-3.5 h-3.5 text-blue-fixed dark:text-blue-fixed-light" />
-                  <span>{user ? 'Check commissions' : 'Find a loan'}</span>
+                  {user ? (
+                    <Search className="w-3.5 h-3.5 text-blue-fixed dark:text-blue-fixed-light" />
+                  ) : (
+                    <Briefcase className="w-3.5 h-3.5 text-blue-fixed dark:text-blue-fixed-light" />
+                  )}
+                  <span>{user ? 'Check commissions' : 'Become a partner'}</span>
                 </button>
                 <button
-                  onClick={() => handleSuggestionClick(defaultStarterOptions[2].query)}
+                  type="button"
+                  onClick={() => {
+                    playChime();
+                    setIsOpen(true);
+                    setShowTeaser(false);
+                    setTimeout(() => inputRef.current?.focus(), 150);
+                  }}
                   className="rounded-full border border-blue-fixed dark:border-blue-fixed-light bg-white dark:bg-slate-900 text-blue-fixed dark:text-blue-fixed-light px-3.5 py-1.5 text-xs font-medium hover:bg-blue-fixed/10 dark:hover:bg-blue-fixed/20 shadow-md transition-all flex items-center gap-1.5 active:scale-95"
                 >
                   <HelpCircle className="w-3.5 h-3.5 text-blue-fixed dark:text-blue-fixed-light" />
@@ -538,7 +598,24 @@ export function AssistantWidget() {
             )}
 
             {/* Messages Body */}
-            <div className="flex-1 overflow-y-auto px-3.5 py-2 space-y-3">
+            <div
+              ref={messagesContainerRef}
+              onWheel={() => {
+                if (isStreaming) userScrolledDuringTurnRef.current = true;
+              }}
+              onTouchMove={() => {
+                if (isStreaming) userScrolledDuringTurnRef.current = true;
+              }}
+              onScroll={(e) => {
+                if (
+                  isStreaming &&
+                  Math.abs(e.currentTarget.scrollTop - expectedScrollTopRef.current) > 24
+                ) {
+                  userScrolledDuringTurnRef.current = true;
+                }
+              }}
+              className="relative flex-1 overflow-y-auto px-3.5 py-2 space-y-3"
+            >
               {/* Centered Date/Time Stamp */}
               <div className="text-center my-1.5">
                 <span className="text-[10px] text-muted-foreground font-medium bg-muted/50 dark:bg-muted/30 px-2.5 py-0.5 rounded-full">
@@ -580,9 +657,14 @@ export function AssistantWidget() {
               )}
 
               {/* Message History */}
-              {messages.map((msg) => (
+              {messages.map((msg, idx) => (
                 <div
                   key={msg.id}
+                  ref={
+                    idx === messages.length - 1 && msg.role === 'assistant'
+                      ? latestAssistantMsgRef
+                      : undefined
+                  }
                   className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
                 >
                   <div
