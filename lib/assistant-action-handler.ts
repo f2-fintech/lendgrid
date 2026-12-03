@@ -14,6 +14,8 @@ import {
 
 export interface UiActionResult {
   executed: boolean;
+  navigated?: boolean;
+  targetPath?: string;
   message?: string;
 }
 
@@ -85,8 +87,16 @@ export function validateAndExecuteAction(
           };
         }
 
+        const normalizedCurrent =
+          (currentPathname || '/').split('?')[0].trim().replace(/\/+$/, '') || '/';
+        const normalizedTarget = targetRoute.split('?')[0].trim().replace(/\/+$/, '') || '/';
+
         router.push(targetRoute);
-        return { executed: true };
+        return {
+          executed: true,
+          navigated: normalizedTarget !== normalizedCurrent,
+          targetPath: normalizedTarget,
+        };
       }
 
       case 'applyFilter': {
@@ -137,13 +147,44 @@ export function validateAndExecuteAction(
 
         if (filterApplied) {
           searchParams.set('assistant_filtered', 'true');
-          const targetPath =
-            page === 'applications'
-              ? (currentPathname.includes('/applications') ? currentPathname : '/aggregator/applications')
-              : (currentPathname.includes('/commission') ? currentPathname : '/aggregator/commission');
+          const normalizedRole = userRole?.toLowerCase().trim().replace(/\s+/g, '_') || 'visitor';
+          const normalizedCurrent =
+            (currentPathname || '/').split('?')[0].trim().replace(/\/+$/, '') || '/';
+          const roleMap = serverRoleAllowlist || CLIENT_ROLE_ROUTE_ALLOWLIST;
+          const allowedRoutes = roleMap[normalizedRole] || roleMap['visitor'] || [];
 
+          const fallbackPath =
+            page === 'applications'
+              ? normalizedRole === 'aggregator_member'
+                ? '/aggregator-member/applications'
+                : normalizedRole === 'lender_admin'
+                  ? '/lender/applications'
+                  : normalizedRole === 'lendgrid_sales'
+                    ? '/lendgrid-sales'
+                    : '/aggregator/applications'
+              : normalizedRole === 'lender_admin'
+                ? '/lender/payouts'
+                : '/aggregator/commission';
+
+          const payloadRoute =
+            typeof payload?.targetRoute === 'string' ? payload.targetRoute.trim() : '';
+          const isAlreadyOnPage =
+            page === 'applications'
+              ? normalizedCurrent.includes('/applications') ||
+                (normalizedRole === 'lendgrid_sales' && normalizedCurrent === '/lendgrid-sales')
+              : normalizedCurrent.includes('/commission') ||
+                normalizedCurrent.includes('/payouts');
+
+          const targetPath =
+            payloadRoute && allowedRoutes.includes(payloadRoute)
+              ? payloadRoute
+              : isAlreadyOnPage
+                ? normalizedCurrent
+                : fallbackPath;
+
+          const isCrossPage = targetPath !== normalizedCurrent;
           router.push(`${targetPath}?${searchParams.toString()}`);
-          return { executed: true };
+          return { executed: true, navigated: isCrossPage, targetPath };
         }
 
         return { executed: false, message: 'No valid allowlisted filters were provided.' };
