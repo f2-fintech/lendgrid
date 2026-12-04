@@ -567,6 +567,8 @@ export interface CommissionTransactionFilterInput {
   status?: CommissionStatus;
   loanType?: string;
   searchTerm?: string;
+  month?: number;
+  year?: number;
 }
 
 export interface PaginatedCommissionRules {
@@ -622,6 +624,41 @@ export interface PaginatedGroupedCommissionTransactions {
   calculatedCount?: number;
   completedCount?: number;
   totalAmount?: number;
+  page: number;
+  limit: number;
+  pages: number;
+}
+
+export interface CommissionGroupSummary {
+  companyId: number;
+  aggregatorId: string;
+  aggregatorName?: string;
+  totalDisbursedAmount: number;
+  totalFinalCommission: number;
+  transactionCount: number;
+  latestCalculatedAt?: string;
+  statusBreakdown: CommissionStatusBreakdown;
+}
+
+export interface PaginatedCommissionGroupSummaries {
+  success: boolean;
+  message: string;
+  data: CommissionGroupSummary[];
+  total: number;
+  totalTransactions: number;
+  calculatedCount?: number;
+  completedCount?: number;
+  totalAmount?: number;
+  page: number;
+  limit: number;
+  pages: number;
+}
+
+export interface PaginatedAggregatorCommissionTransactions {
+  success: boolean;
+  message: string;
+  data: CommissionTransaction[];
+  total: number;
   page: number;
   limit: number;
   pages: number;

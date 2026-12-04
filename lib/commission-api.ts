@@ -3,6 +3,8 @@ import {
   PaginatedCommissionRules,
   PaginatedCommissionTransactions,
   PaginatedGroupedCommissionTransactions,
+  PaginatedCommissionGroupSummaries,
+  PaginatedAggregatorCommissionTransactions,
   CommissionRuleResponse,
   CommissionTransactionResponse,
   CreateCommissionRuleInput,
@@ -395,6 +397,135 @@ export const commissionsApi = {
         filters: params?.filters,
       },
     }).then(res => res.getGroupedCommissionTransactions),
+
+  /**
+   * Get lightweight paginated commission group summaries (no nested transactions)
+   */
+  getGroupSummaries: (params?: {
+    page?: number
+    limit?: number
+    filters?: CommissionTransactionFilterInput
+  }) =>
+    gqlFetch<{ getCommissionGroupSummaries: PaginatedCommissionGroupSummaries }>({
+      query: `
+      query GetCommissionGroupSummaries($page: Int, $limit: Int, $filters: CommissionTransactionFilterInput) {
+        getCommissionGroupSummaries(page: $page, limit: $limit, filters: $filters) {
+          success
+          message
+          data {
+            companyId
+            aggregatorId
+            aggregatorName
+            totalDisbursedAmount
+            totalFinalCommission
+            transactionCount
+            latestCalculatedAt
+            statusBreakdown {
+              calculated
+              approved
+              paid
+              disputed
+              rejected
+              cancelled
+            }
+          }
+          total
+          totalTransactions
+          calculatedCount
+          completedCount
+          totalAmount
+          page
+          limit
+          pages
+        }
+      }
+    `,
+      variables: {
+        page: params?.page,
+        limit: params?.limit,
+        filters: params?.filters,
+      },
+    }).then(res => res.getCommissionGroupSummaries),
+
+  /**
+   * Get paginated commission transactions for a single aggregator group
+   */
+  getTransactionsByAggregator: (params: {
+    companyId: number
+    aggregatorId: string
+    page?: number
+    limit?: number
+    filters?: CommissionTransactionFilterInput
+  }) =>
+    gqlFetch<{ getCommissionTransactionsByAggregator: PaginatedAggregatorCommissionTransactions }>({
+      query: `
+      query GetCommissionTransactionsByAggregator(
+        $companyId: Int!
+        $aggregatorId: String!
+        $page: Int
+        $limit: Int
+        $filters: CommissionTransactionFilterInput
+      ) {
+        getCommissionTransactionsByAggregator(
+          companyId: $companyId
+          aggregatorId: $aggregatorId
+          page: $page
+          limit: $limit
+          filters: $filters
+        ) {
+          success
+          message
+          data {
+            id
+            ticketId
+            aggregatorId
+            aggregatorName
+            companyId
+            disbursedAmount
+            disbursedDate
+            cashbackAmount
+            grossCommission
+            commissionAfterCashback
+            commissionType
+            commissionRate
+            commissionRateSource
+            tdsRate
+            tdsAmount
+            finalCommission
+            caseType
+            loanType
+            loanCategory
+            aggregatorType
+            status
+            aggregatorRank
+            provider
+            calculatedAt
+            approvedAt
+            paidAt
+            utrNumber
+            paymentProofUrl
+            adminNotes
+            remarks
+            createdAt
+            updatedAt
+            approvedBy
+            paidBy
+          }
+          total
+          page
+          limit
+          pages
+        }
+      }
+    `,
+      variables: {
+        companyId: params.companyId,
+        aggregatorId: params.aggregatorId,
+        page: params.page,
+        limit: params.limit,
+        filters: params.filters,
+      },
+    }).then(res => res.getCommissionTransactionsByAggregator),
 
   /**
    * Calculate commission for an application

@@ -114,7 +114,30 @@ export const queryKeys = {
                 status?: CommissionStatus
                 loanType?: string
                 searchTerm?: string
+                month?: number
+                year?: number
             }) => [...queryKeys.commissions.transactions.all, 'grouped-list', filters] as const,
+            groupSummaries: (filters?: {
+                page?: number
+                limit?: number
+                aggregatorId?: string
+                status?: CommissionStatus
+                loanType?: string
+                searchTerm?: string
+                month?: number
+                year?: number
+            }) => [...queryKeys.commissions.transactions.all, 'group-summaries', filters] as const,
+            byAggregator: (params: {
+                companyId: number
+                aggregatorId: string
+                page?: number
+                limit?: number
+                status?: CommissionStatus
+                loanType?: string
+                searchTerm?: string
+                month?: number
+                year?: number
+            }) => [...queryKeys.commissions.transactions.all, 'by-aggregator', params] as const,
             detail: (id: string) => [...queryKeys.commissions.transactions.all, 'detail', id] as const,
         },
     },
