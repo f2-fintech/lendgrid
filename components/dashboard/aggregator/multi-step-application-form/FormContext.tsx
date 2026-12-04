@@ -20,7 +20,6 @@ interface FormContextType {
         businessEntityType: string;
         company_official_email?: string;
         employment_type?: string;
-        referralCode?: string;
         step2TextFields?: { bankingPassword?: string; personDetails?: string };
         coAppDetails?: {
             coAppRelation?: string;
@@ -64,7 +63,6 @@ export const FormProvider: React.FC<{ children: React.ReactNode }> = ({ children
         businessEntityType: '',
         company_official_email: '',
         employment_type: '',
-        referralCode: '',
         step2TextFields: {} as { bankingPassword?: string; personDetails?: string },
         coAppDetails: {} as {
             coAppRelation?: string;
@@ -100,7 +98,6 @@ export const FormProvider: React.FC<{ children: React.ReactNode }> = ({ children
             businessEntityType: '',
             company_official_email: '',
             employment_type: '',
-            referralCode: '',
             step2TextFields: {},
             coAppDetails: {},
         });

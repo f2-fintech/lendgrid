@@ -925,7 +925,6 @@ export const MultiStepFormContent: React.FC<{
                         ...(formData.businessEntityType ? { business_entity_type: formData.businessEntityType } : {}),
                         ...(formData.company_official_email ? { company_official_email: formData.company_official_email } : {}),
                         ...(resolvedCompanyId ? { company_id: Number(resolvedCompanyId) } : {}),
-                        ...(formData.referralCode?.trim() ? { referral_code: formData.referralCode.trim() } : {}),
                     };
 
                     await updateApplication(editingAppId, updatePayload);
@@ -964,7 +963,6 @@ export const MultiStepFormContent: React.FC<{
                             ? { applied_by: Number(omsSalesUserId) }
                             : {}),
                         ...(aggregatorProfileId ? { aggregator_id: aggregatorProfileId } : {}),
-                        ...(formData.referralCode?.trim() ? { referral_code: formData.referralCode.trim() } : {}),
                     };
 
                     const applicationId = await createApplication(applicationPayload);

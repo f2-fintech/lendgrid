@@ -132,7 +132,6 @@ export function CloneApplicationDialog({
   const [loanCategory, setLoanCategory] = useState<'secured' | 'unsecured'>('unsecured');
   const [leadType, setLeadType] = useState<string>('');
   const [caseType, setCaseType] = useState<string>('fresh');
-  const [referralCode, setReferralCode] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isPreFilling, setIsPreFilling] = useState<boolean>(false);
   const [duplicateInfo, setDuplicateInfo] = useState<{
@@ -180,7 +179,6 @@ export function CloneApplicationDialog({
       setLoanType(application.loanType || 'personal loan');
       setLoanCategory(application.loanCategory === 'secured' ? 'secured' : 'unsecured');
       setLeadType(application.leadType || '');
-      setReferralCode(application.referralCode || '');
       setCaseType('fresh');
     }
   }, [open, targetAppId]);
@@ -367,7 +365,6 @@ export function CloneApplicationDialog({
           leadType: leadType || null,
           case_type: caseType,
           caseType: caseType,
-          ...(referralCode.trim() ? { referral_code: referralCode.trim(), referralCode: referralCode.trim() } : {}),
           ...(companyId ? { company_id: Number(companyId), companyId: Number(companyId) } : {})
         };
 
@@ -452,7 +449,6 @@ export function CloneApplicationDialog({
         companyId: companyId ? Number(companyId) : undefined,
         company_id: companyId ? Number(companyId) : undefined,
         ...(isOmsSalesSession && omsSalesUserId ? { appliedBy: Number(omsSalesUserId), applied_by: Number(omsSalesUserId) } : {}),
-        ...(referralCode.trim() ? { referralCode: referralCode.trim(), referral_code: referralCode.trim() } : {}),
         existingLoans: application.existingLoans || application.existing_loans || []
       };
 
@@ -586,8 +582,7 @@ export function CloneApplicationDialog({
         existingLoans: parsedExistingLoans,
         caseType: application.case_type || application.caseType || caseType || 'fresh',
         businessEntityType: application.business_entity_type || application.businessEntityType || '',
-        company_official_email: application.company_official_email || '',
-        referralCode: referralCode || application.referralCode || application.referral_code || ''
+        company_official_email: application.company_official_email || ''
       };
 
       let initialCustomerName = (application.customerName || '').trim();
