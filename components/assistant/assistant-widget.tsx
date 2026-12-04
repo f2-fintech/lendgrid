@@ -180,6 +180,31 @@ export function AssistantWidget() {
   const [showTeaser, setShowTeaser] = useState(true);
   const [showPrivacyNotice, setShowPrivacyNotice] = useState(true);
   const [isMuted, setIsMuted] = useState(false);
+  const [hasNavbarLauncher, setHasNavbarLauncher] = useState(false);
+
+  useEffect(() => {
+    setHasNavbarLauncher(Boolean((window as any).__lendgridNavbarAssistantMounted));
+
+    const onNavbarMounted = (e: Event) => {
+      const mounted = Boolean((e as CustomEvent<boolean>).detail);
+      setHasNavbarLauncher(mounted);
+    };
+    const onToggleAssistant = () => {
+      setIsOpen((prev) => !prev);
+      setShowTeaser(false);
+    };
+
+    window.addEventListener('lendgrid-navbar-mounted', onNavbarMounted);
+    window.addEventListener('toggle-lendgrid-assistant', onToggleAssistant);
+    return () => {
+      window.removeEventListener('lendgrid-navbar-mounted', onNavbarMounted);
+      window.removeEventListener('toggle-lendgrid-assistant', onToggleAssistant);
+    };
+  }, [setIsOpen]);
+
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent('lendgrid-assistant-state', { detail: { isOpen } }));
+  }, [isOpen]);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement | null>(null);
@@ -454,8 +479,9 @@ export function AssistantWidget() {
 
   return (
     <>
-      {/* ─── Floating Action Launcher & Teaser Popup ───────────────────────── */}
-      <div className="fixed bottom-6 right-6 z-50 flex items-end gap-3 pointer-events-none">
+      {/* ─── Floating Action Launcher & Teaser Popup (only when not docked in logged-in navbar) ─── */}
+      {!hasNavbarLauncher && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-end gap-3 pointer-events-none">
         <AnimatePresence>
           {!isOpen && showTeaser && (
             <motion.div
@@ -561,20 +587,25 @@ export function AssistantWidget() {
           )}
         </motion.button>
       </div>
+      )}
 
       {/* ─── Expanded Assistant Modal ────────────────────────────────────── */}
       <AnimatePresence>
         {isOpen && (
           <motion.div
             ref={panelRef}
-            initial={{ opacity: 0, y: 30, scale: 0.96 }}
+            initial={{ opacity: 0, y: hasNavbarLauncher ? -20 : 30, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 30, scale: 0.96 }}
+            exit={{ opacity: 0, y: hasNavbarLauncher ? -20 : 30, scale: 0.96 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
             role="dialog"
             aria-modal="true"
             aria-label="LendGrid AI Co-pilot"
-            className="fixed bottom-24 right-4 md:right-6 z-50 w-[calc(100vw-2rem)] md:w-[410px] h-[590px] max-h-[calc(100vh-7.5rem)] flex flex-col rounded-2xl bg-card dark:bg-slate-900 border border-border shadow-2xl overflow-hidden"
+            className={`fixed ${
+              hasNavbarLauncher
+                ? 'top-20 right-4 md:right-6 max-h-[calc(100vh-6rem)]'
+                : 'bottom-24 right-4 md:right-6 max-h-[calc(100vh-7.5rem)]'
+            } z-50 w-[calc(100vw-2rem)] md:w-[410px] h-[590px] flex flex-col rounded-2xl bg-card dark:bg-slate-900 border border-border shadow-2xl overflow-hidden`}
           >
             {/* Header: Solid Deep Blue Banner */}
             <div className="flex items-center justify-between px-4 py-3 bg-[#0a4d9c] dark:bg-[#1e40af] text-white shadow-sm flex-shrink-0">

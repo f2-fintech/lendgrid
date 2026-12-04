@@ -545,7 +545,25 @@ function AppSidebar({
 
 export function DashboardLayout({ children, userRole }: DashboardLayoutProps) {
   const [showNotifications, setShowNotifications] = useState(false);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    (window as any).__lendgridNavbarAssistantMounted = true;
+    window.dispatchEvent(new CustomEvent("lendgrid-navbar-mounted", { detail: true }));
+
+    const onAssistantState = (e: Event) => {
+      const detail = (e as CustomEvent<{ isOpen?: boolean }>).detail;
+      setAssistantOpen(Boolean(detail?.isOpen));
+    };
+    window.addEventListener("lendgrid-assistant-state", onAssistantState);
+
+    return () => {
+      (window as any).__lendgridNavbarAssistantMounted = false;
+      window.dispatchEvent(new CustomEvent("lendgrid-navbar-mounted", { detail: false }));
+      window.removeEventListener("lendgrid-assistant-state", onAssistantState);
+    };
+  }, []);
   const router = useRouter();
 
   // Detect employee session first (employee_token cookie)
@@ -728,6 +746,34 @@ export function DashboardLayout({ children, userRole }: DashboardLayoutProps) {
 
             {/* Theme Toggle Button */}
             <ThemeToggle />
+
+            {/* LendGrid AI Assistant Button (shown in navbar when logged in) */}
+            {process.env.NEXT_PUBLIC_ASSISTANT_ENABLED !== "false" && (
+              <Button
+                id="navbar-assistant-trigger"
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="relative rounded-full"
+                onClick={() => {
+                  setShowNotifications(false);
+                  window.dispatchEvent(new CustomEvent("toggle-lendgrid-assistant"));
+                }}
+                aria-label={assistantOpen ? "Minimize LendGrid AI" : "Open LendGrid AI"}
+                title="LendGrid AI"
+              >
+                <div className="relative w-7 h-7 rounded-full overflow-hidden flex items-center justify-center bg-gradient-to-br from-blue-fixed-light via-blue-fixed to-blue-fixed-hover border border-blue-fixed/30">
+                  <img
+                    src="/lendgrid-ai-logo.png"
+                    srcSet="/lendgrid-ai-logo.png 1x, /lendgrid-ai-logo@2x.png 2x"
+                    alt="LendGrid AI"
+                    className="w-full h-full object-contain object-center scale-[1.06] select-none pointer-events-none"
+                    draggable={false}
+                  />
+                </div>
+                <span className="absolute bottom-1 right-1 w-2 h-2 bg-emerald-500 border border-background rounded-full" />
+              </Button>
+            )}
 
             {/* Notification Button */}
             <Button
