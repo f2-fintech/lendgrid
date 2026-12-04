@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
 import {
   FileText, Search, Eye, Clock, Upload, AlertCircle, FileCheck, ChevronDown, CheckCircle, XCircle, Ban,
-  AlertTriangle, Loader2, X, ImageIcon, User, Calendar, TrendingUp, IndianRupee
+  AlertTriangle, Loader2, X, ImageIcon, User, Calendar, TrendingUp, IndianRupee, type LucideIcon
 } from 'lucide-react'
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -13,27 +13,52 @@ import { Badge } from '@/components/ui/badge'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { CardSkeleton, TableSkeleton } from '@/components/ui/loading-skeleton'
 import { TablePagination } from '@/components/ui/pagination'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
-import { useCommissionTransactions, useUpdateCommissionStatus } from '@/hooks/use-commissions'
+import { useGroupedCommissionTransactions, useUpdateCommissionStatus } from '@/hooks/use-commissions'
 import { useToast } from '@/hooks/use-toast'
+import {
+  CommissionStatus,
+  CommissionStatusBreakdown,
+  CommissionTransaction,
+  GroupedCommissionTransactions,
+} from '@/lib/api-types'
 import { capitalizeEachWord, uploadToS3 } from '@/lib/utils'
+
+const STATUS_BREAKDOWN_CONFIG: Array<{
+  key: keyof CommissionStatusBreakdown
+  status: CommissionStatus
+  label: string
+}> = [
+  { key: 'calculated', status: CommissionStatus.CALCULATED, label: 'Calculated' },
+  { key: 'approved', status: CommissionStatus.APPROVED, label: 'Approved' },
+  { key: 'paid', status: CommissionStatus.PAID, label: 'Completed' },
+  { key: 'disputed', status: CommissionStatus.DISPUTED, label: 'Disputed' },
+  { key: 'rejected', status: CommissionStatus.REJECTED, label: 'Rejected' },
+  { key: 'cancelled', status: CommissionStatus.CANCELLED, label: 'Cancelled' },
+]
+
+function getGroupKey(group: GroupedCommissionTransactions): string {
+  return `${group.companyId}::${group.aggregatorId}::${group.aggregatorName ?? ''}`
+}
 
 export function SuperAdminPayouts() {
   const [searchTerm, setSearchTerm] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [filterStatus, setFilterStatus] = useState('')
-  const [selectedPayout, setSelectedPayout] = useState<any>(null)
+  const [selectedPayout, setSelectedPayout] = useState<CommissionTransaction | null>(null)
   const [isViewDialogOpen, setIsViewDialogOpen] = useState(false)
   const [isStatusDialogOpen, setIsStatusDialogOpen] = useState(false)
 
   // Status update form state
-  const [newStatus, setNewStatus] = useState('')
+  const [newStatus, setNewStatus] = useState<CommissionStatus | ''>('')
   const [utrNumber, setUtrNumber] = useState('')
   const [adminNotes, setAdminNotes] = useState('')
   const [paymentProofPreview, setPaymentProofPreview] = useState<string | null>(null)
@@ -43,6 +68,8 @@ export function SuperAdminPayouts() {
 
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
+  const [openGroups, setOpenGroups] = useState<string[]>([])
+  const lastResetKeyRef = useRef<string | null>(null)
   const tableTopRef = useRef<HTMLDivElement | null>(null)
   const { toast } = useToast()
 
@@ -60,12 +87,18 @@ export function SuperAdminPayouts() {
     setPage(1)
   }, [filterStatus])
 
-  // Fetch commission transactions
-  const { data: transactionsData, isLoading } = useCommissionTransactions({
+  // Fetch grouped commission transactions
+  const {
+    data: transactionsData,
+    isLoading,
+    isError,
+    error,
+    refetch,
+  } = useGroupedCommissionTransactions({
     page,
     limit: pageSize,
     filters: {
-      status: filterStatus && filterStatus !== 'all' ? (filterStatus as any) : undefined,
+      status: filterStatus && filterStatus !== 'all' ? (filterStatus as CommissionStatus) : undefined,
       searchTerm: debouncedSearch || undefined,
     },
   })
@@ -81,8 +114,8 @@ export function SuperAdminPayouts() {
     }).format(amount)
   }
 
-  const getStatusConfig = (status: string) => {
-    const configs: Record<string, { color: string; icon: any; bgColor: string }> = {
+  const getStatusConfig = (status: string): { color: string; icon: LucideIcon; bgColor: string } => {
+    const configs: Record<string, { color: string; icon: LucideIcon; bgColor: string }> = {
       'PAID': {
         color: 'text-green-400',
         icon: CheckCircle,
@@ -136,7 +169,7 @@ export function SuperAdminPayouts() {
     return transitions[currentStatus] || []
   }
 
-  const handleStatusClick = (payout: any) => {
+  const handleStatusClick = (payout: CommissionTransaction) => {
     setSelectedPayout(payout)
     setNewStatus('')
     setUtrNumber(payout.utrNumber || '')
@@ -231,7 +264,7 @@ export function SuperAdminPayouts() {
       await updateStatusMutation.mutateAsync({
         id: selectedPayout.id,
         input: {
-          status: newStatus as any,
+          status: newStatus as CommissionStatus,
           utrNumber: utrNumber || undefined,
           paymentProofUrl: uploadedPaymentProofUrl || undefined,
           adminNotes: adminNotes || undefined,
@@ -248,7 +281,26 @@ export function SuperAdminPayouts() {
   }
 
   const total = transactionsData?.total || 0
-  const paginated = transactionsData?.data || []
+  const groupedTransactions = useMemo(
+    () => transactionsData?.data ?? [],
+    [transactionsData?.data]
+  )
+
+  // Expand only the first group on initial load and whenever page, pageSize, search, or status filter changes
+  const resetKey = `${page}|${pageSize}|${debouncedSearch}|${filterStatus}`
+  useEffect(() => {
+    if (isLoading) return
+
+    if (lastResetKeyRef.current !== resetKey) {
+      lastResetKeyRef.current = resetKey
+      setOpenGroups(groupedTransactions.length > 0 ? [getGroupKey(groupedTransactions[0])] : [])
+      return
+    }
+
+    // Keep currently expanded groups that still exist after background refetch
+    const validKeys = new Set(groupedTransactions.map(getGroupKey))
+    setOpenGroups((prev) => prev.filter((key) => validKeys.has(key)))
+  }, [isLoading, resetKey, groupedTransactions])
 
   const handlePageChange = async (newPage: number) => {
     setPage(newPage)
@@ -273,14 +325,26 @@ export function SuperAdminPayouts() {
     }
 
     return {
-      totalPayouts: transactionsData.total || 0,
+      totalPayouts: transactionsData.totalTransactions ?? 0,
       calculatedPayouts: transactionsData.calculatedCount ?? 0,
       completedPayouts: transactionsData.completedCount ?? 0,
       totalAmount: transactionsData.totalAmount ?? 0,
     }
   }, [transactionsData])
 
-  const MetricCard = ({ title, value, icon: Icon, color, subtitle }: any) => (
+  const MetricCard = ({
+    title,
+    value,
+    icon: Icon,
+    color,
+    subtitle,
+  }: {
+    title: string
+    value: string | number
+    icon: LucideIcon
+    color: string
+    subtitle?: string
+  }) => (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
@@ -420,122 +484,232 @@ export function SuperAdminPayouts() {
           </CardHeader>
           <CardContent>
             <div ref={tableTopRef} />
-            <div className="overflow-hidden professional-table pb-4 w-full">
+            <div className="pb-4 w-full">
               {isLoading ? (
-                <TableSkeleton columns={8} rows={pageSize} />
+                <div className="overflow-hidden professional-table p-4">
+                  <TableSkeleton columns={8} rows={pageSize} />
+                </div>
+              ) : isError ? (
+                <Alert className="bg-red-500/10 border-red-500/30">
+                  <AlertCircle className="h-4 w-4 text-red-400" />
+                  <AlertDescription className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-red-400">
+                    <span>
+                      {error instanceof Error ? error.message : 'Failed to load commission transactions.'}
+                    </span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => refetch()}
+                      className="border-red-500/30 text-red-400 hover:bg-red-500/20 w-fit"
+                    >
+                      Retry
+                    </Button>
+                  </AlertDescription>
+                </Alert>
+              ) : groupedTransactions.length === 0 ? (
+                <div className="professional-table py-12 text-center">
+                  <AlertCircle className="w-10 h-10 text-muted-foreground mx-auto mb-3" />
+                  <p className="text-foreground font-medium">No commission transactions found</p>
+                  <p className="text-muted-foreground text-sm mt-1">
+                    {debouncedSearch || (filterStatus && filterStatus !== 'all')
+                      ? 'Try adjusting your search or status filter.'
+                      : 'Commission transactions will appear here once calculated.'}
+                  </p>
+                </div>
               ) : (
-                <Table className="min-w-[1000px]">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Ticket ID</TableHead>
-                      <TableHead>Aggregator</TableHead>
-                      <TableHead>Product Type</TableHead>
-                      <TableHead>Amount</TableHead>
-                      <TableHead>Cashback</TableHead>
-                      <TableHead>Commission</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>UTR / Date</TableHead>
-                      <TableHead>Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {paginated.map((payout, index) => {
-                      const statusConfig = getStatusConfig(payout.status)
-                      const StatusIcon = statusConfig.icon
+                <Accordion
+                  type="multiple"
+                  value={openGroups}
+                  onValueChange={setOpenGroups}
+                  className="space-y-3"
+                >
+                  {groupedTransactions.map((group) => {
+                    const groupKey = getGroupKey(group)
+                    const activeStatuses = STATUS_BREAKDOWN_CONFIG.filter(
+                      ({ key }) => (group.statusBreakdown?.[key] ?? 0) > 0
+                    )
 
-                      return (
-                        <motion.tr
-                          key={payout.id}
-                          initial={{ opacity: 0, y: 10 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ duration: 0.3, delay: index * 0.05 }}
-                          className="border-border hover:bg-card/50"
-                        >
-                          <TableCell>
-                            <p className="text-foreground font-medium">F2FIN-{payout.ticketId}</p>
-                          </TableCell>
-                          <TableCell>
-                            <p className="text-foreground font-medium">{capitalizeEachWord(payout.aggregatorName) || 'N/A'}</p>
-                            {payout.aggregatorType && (
-                              <span className="text-xs text-muted-foreground capitalize">
-                                {payout.aggregatorType.toLowerCase().replace(/_/g, ' ')}
-                              </span>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <p className="text-foreground">{capitalizeEachWord(payout.loanType)}</p>
-                          </TableCell>
-                          <TableCell>
-                            {formatCurrency(payout.disbursedAmount)}
-                          </TableCell>
-                          <TableCell>
-                            {formatCurrency(payout.cashbackAmount)}
-                          </TableCell>
-                          <TableCell className="font-semibold">
-                            {formatCurrency(payout.finalCommission)}
-                          </TableCell>
-                          <TableCell>
-                            <Tooltip>
-                              <TooltipTrigger>
-                                <button
-                                  onClick={() => handleStatusClick(payout)}
-                                  className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium transition-all border ${statusConfig.bgColor} ${statusConfig.color} cursor-pointer`}
-                                >
-                                  <StatusIcon className="w-4 h-4" />
-                                  {payout.status}
-                                  <ChevronDown className="w-3 h-3" />
-                                </button>
-                              </TooltipTrigger>
-                              <TooltipContent>
-                                <p>Click To Change Status</p>
-                              </TooltipContent>
-                            </Tooltip>
-                          </TableCell>
-                          <TableCell>
-                            {payout.status === 'PAID' && payout.utrNumber ? (
-                              <div className="flex flex-col">
-                                <p className="text-foreground font-mono text-sm">{payout.utrNumber.toUpperCase()}</p>
-                                <p className="text-xs text-muted-foreground">
-                                  {new Date(payout.paidAt || payout.createdAt).toLocaleDateString()}
-                                </p>
+                    return (
+                      <AccordionItem
+                        key={groupKey}
+                        value={groupKey}
+                        className="rounded-xl border border-border bg-card overflow-hidden"
+                      >
+                        <AccordionTrigger className="px-4 py-3.5 hover:no-underline hover:bg-muted/40 transition-colors gap-4">
+                          <div className="flex flex-1 flex-col lg:flex-row lg:items-center justify-between gap-3 text-left pr-2">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="text-foreground font-semibold text-sm sm:text-base">
+                                  {capitalizeEachWord(group.aggregatorName) || 'N/A'}
+                                </span>
+                                <Badge variant="outline" className="border-border text-muted-foreground text-xs font-normal">
+                                  Company ID: {group.companyId}
+                                </Badge>
+                                <span className="text-xs text-muted-foreground">
+                                  {group.transactionCount} {group.transactionCount === 1 ? 'case' : 'cases'}
+                                </span>
                               </div>
-                            ) : (
-                              <p className="text-muted-foreground text-sm">
-                                {new Date(payout.createdAt).toLocaleDateString()}
-                              </p>
-                            )}
-                          </TableCell>
-                          <TableCell>
-                            <div className="flex items-center gap-2">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                onClick={() => {
-                                  setSelectedPayout(payout)
-                                  setIsViewDialogOpen(true)
-                                }}
-                                className="text-primary hover:text-foreground hover:bg-muted"
-                              >
-                                <Eye className="w-4 h-4" />
-                              </Button>
-                              {payout.status === 'PAID' && payout.paymentProofUrl && (
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => window.open(payout.paymentProofUrl, '_blank')}
-                                  className="text-green-400 hover:text-foreground hover:bg-muted"
-                                  title="View Payment Proof"
-                                >
-                                  <FileCheck className="w-4 h-4" />
-                                </Button>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-4 sm:gap-6">
+                              <div className="flex flex-col sm:items-end">
+                                <span className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                                  Disbursed
+                                </span>
+                                <span className="text-sm font-semibold text-foreground tabular-nums">
+                                  {formatCurrency(group.totalDisbursedAmount)}
+                                </span>
+                              </div>
+
+                              <div className="flex flex-col sm:items-end">
+                                <span className="text-[11px] uppercase tracking-wider text-muted-foreground">
+                                  Commission
+                                </span>
+                                <span className="text-sm font-semibold text-foreground tabular-nums">
+                                  {formatCurrency(group.totalFinalCommission)}
+                                </span>
+                              </div>
+
+                              {activeStatuses.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {activeStatuses.map(({ key, status, label }) => {
+                                    const statusConfig = getStatusConfig(status)
+                                    const count = group.statusBreakdown[key]
+                                    return (
+                                      <Badge
+                                        key={status}
+                                        className={`border text-xs font-medium px-2.5 py-0.5 ${statusConfig.bgColor} ${statusConfig.color}`}
+                                      >
+                                        {label}: {count}
+                                      </Badge>
+                                    )
+                                  })}
+                                </div>
                               )}
                             </div>
-                          </TableCell>
-                        </motion.tr>
-                      )
-                    })}
-                  </TableBody>
-                </Table>
+                          </div>
+                        </AccordionTrigger>
+
+                        <AccordionContent className="pb-0 border-t border-border">
+                          <div className="overflow-x-auto professional-table rounded-none border-0 shadow-none w-full">
+                            <Table className="min-w-[1000px]">
+                              <TableHeader>
+                                <TableRow>
+                                  <TableHead>Ticket ID</TableHead>
+                                  <TableHead>Aggregator</TableHead>
+                                  <TableHead>Product Type</TableHead>
+                                  <TableHead>Amount</TableHead>
+                                  <TableHead>Cashback</TableHead>
+                                  <TableHead>Commission</TableHead>
+                                  <TableHead>Status</TableHead>
+                                  <TableHead>UTR / Date</TableHead>
+                                  <TableHead>Actions</TableHead>
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {group.transactions.map((payout, index) => {
+                                  const statusConfig = getStatusConfig(payout.status)
+                                  const StatusIcon = statusConfig.icon
+
+                                  return (
+                                    <motion.tr
+                                      key={payout.id}
+                                      initial={{ opacity: 0, y: 10 }}
+                                      animate={{ opacity: 1, y: 0 }}
+                                      transition={{ duration: 0.3, delay: Math.min(index * 0.05, 0.3) }}
+                                      className="border-border hover:bg-card/50"
+                                    >
+                                      <TableCell>
+                                        <p className="text-foreground font-medium">F2FIN-{payout.ticketId}</p>
+                                      </TableCell>
+                                      <TableCell>
+                                        <p className="text-foreground font-medium">{capitalizeEachWord(payout.aggregatorName) || 'N/A'}</p>
+                                        {payout.aggregatorType && (
+                                          <span className="text-xs text-muted-foreground capitalize">
+                                            {payout.aggregatorType.toLowerCase().replace(/_/g, ' ')}
+                                          </span>
+                                        )}
+                                      </TableCell>
+                                      <TableCell>
+                                        <p className="text-foreground">{capitalizeEachWord(payout.loanType)}</p>
+                                      </TableCell>
+                                      <TableCell>
+                                        {formatCurrency(payout.disbursedAmount)}
+                                      </TableCell>
+                                      <TableCell>
+                                        {formatCurrency(payout.cashbackAmount ?? 0)}
+                                      </TableCell>
+                                      <TableCell className="font-semibold">
+                                        {formatCurrency(payout.finalCommission)}
+                                      </TableCell>
+                                      <TableCell>
+                                        <Tooltip>
+                                          <TooltipTrigger>
+                                            <button
+                                              onClick={() => handleStatusClick(payout)}
+                                              className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium transition-all border ${statusConfig.bgColor} ${statusConfig.color} cursor-pointer`}
+                                            >
+                                              <StatusIcon className="w-4 h-4" />
+                                              {payout.status}
+                                              <ChevronDown className="w-3 h-3" />
+                                            </button>
+                                          </TooltipTrigger>
+                                          <TooltipContent>
+                                            <p>Click To Change Status</p>
+                                          </TooltipContent>
+                                        </Tooltip>
+                                      </TableCell>
+                                      <TableCell>
+                                        {payout.status === 'PAID' && payout.utrNumber ? (
+                                          <div className="flex flex-col">
+                                            <p className="text-foreground font-mono text-sm">{payout.utrNumber.toUpperCase()}</p>
+                                            <p className="text-xs text-muted-foreground">
+                                              {new Date(payout.paidAt || payout.createdAt).toLocaleDateString()}
+                                            </p>
+                                          </div>
+                                        ) : (
+                                          <p className="text-muted-foreground text-sm">
+                                            {new Date(payout.createdAt).toLocaleDateString()}
+                                          </p>
+                                        )}
+                                      </TableCell>
+                                      <TableCell>
+                                        <div className="flex items-center gap-2">
+                                          <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => {
+                                              setSelectedPayout(payout)
+                                              setIsViewDialogOpen(true)
+                                            }}
+                                            className="text-primary hover:text-foreground hover:bg-muted"
+                                          >
+                                            <Eye className="w-4 h-4" />
+                                          </Button>
+                                          {payout.status === 'PAID' && payout.paymentProofUrl && (
+                                            <Button
+                                              variant="ghost"
+                                              size="sm"
+                                              onClick={() => window.open(payout.paymentProofUrl, '_blank')}
+                                              className="text-green-400 hover:text-foreground hover:bg-muted"
+                                              title="View Payment Proof"
+                                            >
+                                              <FileCheck className="w-4 h-4" />
+                                            </Button>
+                                          )}
+                                        </div>
+                                      </TableCell>
+                                    </motion.tr>
+                                  )
+                                })}
+                              </TableBody>
+                            </Table>
+                          </div>
+                        </AccordionContent>
+                      </AccordionItem>
+                    )
+                  })}
+                </Accordion>
               )}
             </div>
 
@@ -543,6 +717,8 @@ export function SuperAdminPayouts() {
               page={page}
               pageSize={pageSize}
               total={total}
+              pageSizeLabel="Aggregators per page"
+              itemNamePlural="aggregators"
               onPageChange={handlePageChange}
               onPageSizeChange={handlePageSizeChange}
               className="mt-4"
@@ -864,7 +1040,7 @@ export function SuperAdminPayouts() {
 
               <div>
                 <Label className="text-foreground text-sm">New Status *</Label>
-                <Select value={newStatus} onValueChange={setNewStatus}>
+                <Select value={newStatus} onValueChange={(value) => setNewStatus(value as CommissionStatus)}>
                   <SelectTrigger className="bg-background border-border text-foreground mt-1 h-9">
                     <SelectValue placeholder="Select new status" />
                   </SelectTrigger>

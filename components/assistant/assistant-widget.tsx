@@ -30,7 +30,12 @@ import { MarkdownMessage } from './markdown-message';
 import { TicketCard } from './ticket-card';
 import { InfoCards } from './info-cards';
 import { useAssistantChat } from '@/hooks/use-assistant-chat';
-import { SuggestionChip } from '@/lib/assistant-types';
+import {
+  SuggestionChip,
+  isMinimizeWidgetCommand,
+  isClearSessionCommand,
+  isClearChatAreaCommand,
+} from '@/lib/assistant-types';
 import { decodeJwt, deleteCookie } from '@/lib/utils';
 import { usersApi } from '@/lib/users-api';
 
@@ -165,6 +170,7 @@ export function AssistantWidget() {
     sendMessage,
     executeSuggestion,
     abortStream,
+    clearChatArea,
     clearSession,
     submitFeedback,
   } = useAssistantChat(user);
@@ -176,6 +182,11 @@ export function AssistantWidget() {
   const [isMuted, setIsMuted] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement | null>(null);
+  const latestAssistantMsgRef = useRef<HTMLDivElement | null>(null);
+  const prevMessageCountRef = useRef<number>(0);
+  const userScrolledDuringTurnRef = useRef<boolean>(false);
+  const expectedScrollTopRef = useRef<number>(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
 
@@ -202,9 +213,49 @@ export function AssistantWidget() {
     }
   }, [isMuted]);
 
-  // Auto-scroll to bottom on new tokens/messages
+  // Smart scroll: follow new turns and short replies, but stop before pushing a long reply's top off-screen
   useEffect(() => {
-    if (isOpen) {
+    if (!isOpen) return;
+
+    const container = messagesContainerRef.current;
+    if (!container) return;
+
+    const isNewTurn = messages.length > prevMessageCountRef.current;
+    if (isNewTurn) {
+      prevMessageCountRef.current = messages.length;
+      userScrolledDuringTurnRef.current = false;
+    } else if (messages.length < prevMessageCountRef.current) {
+      prevMessageCountRef.current = messages.length;
+      userScrolledDuringTurnRef.current = false;
+      container.scrollTop = 0;
+      return;
+    }
+
+    if (userScrolledDuringTurnRef.current) return;
+
+    const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
+    const latestAssistantEl = latestAssistantMsgRef.current;
+    const lastMsg = messages[messages.length - 1];
+
+    if (latestAssistantEl && lastMsg?.role === 'assistant') {
+      const containerRect = container.getBoundingClientRect();
+      const msgRect = latestAssistantEl.getBoundingClientRect();
+      const topOffsetInViewport = msgRect.top - containerRect.top;
+      const maxAllowedForStart = Math.max(0, container.scrollTop + (topOffsetInViewport - 12));
+      const targetScrollTop = Math.min(maxScrollTop, maxAllowedForStart);
+
+      if (targetScrollTop > container.scrollTop + 2 || isNewTurn) {
+        expectedScrollTopRef.current = targetScrollTop;
+        container.scrollTo({
+          top: targetScrollTop,
+          behavior: isNewTurn ? 'smooth' : 'auto',
+        });
+      }
+      return;
+    }
+
+    if (isNewTurn) {
+      expectedScrollTopRef.current = maxScrollTop;
       messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
     }
   }, [messages, statusText, isOpen]);
@@ -269,19 +320,44 @@ export function AssistantWidget() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!input.trim() || isStreaming) return;
+    const trimmed = input.trim();
+    if (!trimmed || isStreaming) return;
     playChime();
+
+    if (isMinimizeWidgetCommand(trimmed)) {
+      setInput('');
+      setIsOpen(false);
+      return;
+    }
+
+    if (isClearSessionCommand(trimmed)) {
+      setInput('');
+      setShowClearConfirm(false);
+      clearSession();
+      return;
+    }
+
+    if (isClearChatAreaCommand(trimmed)) {
+      setInput('');
+      setShowClearConfirm(false);
+      clearChatArea();
+      return;
+    }
+
     sendMessage(input);
     setInput('');
   };
 
   const handleSuggestionClick = (chipOrText: string | SuggestionChip) => {
     playChime();
-    setIsOpen(true);
     setShowTeaser(false);
     if (typeof chipOrText === 'string') {
+      setIsOpen(true);
       sendMessage(chipOrText);
       return;
+    }
+    if (chipOrText.action !== 'navigate') {
+      setIsOpen(true);
     }
     executeSuggestion(chipOrText);
   };
@@ -320,12 +396,53 @@ export function AssistantWidget() {
     </>
   );
 
+  const normalizedRole = String(user?.role || '')
+    .toLowerCase()
+    .trim()
+    .replace(/\s+/g, '_');
+  const normalizedPath = (pathname || '/').split('?')[0].trim().replace(/\/+$/, '') || '/';
+  const isMemberRole = normalizedRole === 'aggregator_member';
+  const isOnCommissionPage =
+    normalizedPath.startsWith('/aggregator/commission') ||
+    normalizedPath.startsWith('/lender/payouts');
+  const isOnPartnersPage = normalizedPath.startsWith('/lendgrid-sales/partners');
+
   const defaultStarterOptions = user
-    ? [
-      { label: 'Check pending commissions & payouts', icon: Sparkles, query: 'What is my pending commission?' },
-      { label: 'Review application status & metrics', icon: Search, query: 'Show my dashboard metrics' },
-      { label: 'Ask a question about LendGrid platform', icon: HelpCircle, query: 'How does LendGrid aggregator platform work?' },
-    ]
+    ? (() => {
+        if (isMemberRole) {
+          return [
+            { label: 'Review my submitted applications', icon: Search, query: 'My submitted applications' },
+            { label: 'Check my ticket pipeline summary', icon: Sparkles, query: 'My ticket summary' },
+            { label: 'Explore available lenders & products', icon: HelpCircle, query: 'Which lenders are available?' },
+          ];
+        }
+        if (isOnCommissionPage) {
+          return [
+            { label: 'Break down commissions month-wise', icon: Sparkles, query: 'Break down commission month-wise' },
+            { label: 'Refer a channel partner', icon: Briefcase, query: 'Refer a partner' },
+            { label: 'Check my ticket pipeline summary', icon: Search, query: 'My ticket summary' },
+          ];
+        }
+        if (normalizedPath.startsWith('/aggregator/applications')) {
+          return [
+            { label: 'Check my ticket pipeline summary', icon: Search, query: 'My ticket summary' },
+            { label: 'Refer a channel partner', icon: Briefcase, query: 'Refer a partner' },
+            { label: 'Check pending commissions & payouts', icon: Sparkles, query: 'What is my pending commission?' },
+          ];
+        }
+        if (isOnPartnersPage) {
+          return [
+            { label: 'How do OMS referral codes work?', icon: Briefcase, query: 'How do referral codes work?' },
+            { label: 'Check pending commissions & payouts', icon: Sparkles, query: 'What is my pending commission?' },
+            { label: 'Check my ticket pipeline summary', icon: Search, query: 'My ticket summary' },
+          ];
+        }
+        return [
+          { label: 'Check pending commissions & payouts', icon: Sparkles, query: 'What is my pending commission?' },
+          { label: 'Refer a channel partner', icon: Briefcase, query: 'Refer a partner' },
+          { label: 'Ask a question about LendGrid platform', icon: HelpCircle, query: 'How does LendGrid aggregator platform work?' },
+        ];
+      })()
     : [
       { label: 'Find a lender or explore loan products', icon: Search, query: 'Which lenders and loan products are available?' },
       { label: 'Become a LendGrid DSA partner', icon: Briefcase, query: 'How do I become a DSA partner?' },
@@ -370,15 +487,48 @@ export function AssistantWidget() {
               {/* Quick Action Pill Buttons */}
               <div className="flex items-center gap-2 flex-wrap justify-end">
                 <button
-                  onClick={() => handleSuggestionClick(defaultStarterOptions[0].query)}
-                  className="rounded-full border border-blue-fixed dark:border-blue-fixed-light bg-white dark:bg-slate-900 text-blue-fixed dark:text-blue-fixed-light px-3.5 py-1.5 text-xs font-medium hover:bg-blue-fixed/10 dark:hover:bg-blue-fixed/20 shadow-md transition-all flex items-center gap-1.5 active:scale-95"
+                  type="button"
+                  onClick={() =>
+                    handleSuggestionClick(
+                      user
+                        ? isMemberRole
+                          ? 'My ticket summary'
+                          : isOnCommissionPage
+                            ? 'Refer a partner'
+                            : defaultStarterOptions[0].query
+                        : defaultStarterOptions[1].query,
+                    )
+                  }
+                  className="rounded-full border border-blue-fixed dark:border-blue-fixed-light bg-white dark:bg-slate-900 text-blue-fixed dark:text-blue-fixed-light px-3.5 py-1.5 text-xs font-medium hover:bg-[#eff6ff] dark:hover:bg-[#172554] shadow-md transition-all flex items-center gap-1.5 active:scale-95"
                 >
-                  <Search className="w-3.5 h-3.5 text-blue-fixed dark:text-blue-fixed-light" />
-                  <span>{user ? 'Check commissions' : 'Find a loan'}</span>
+                  {user ? (
+                    isOnCommissionPage && !isMemberRole ? (
+                      <Briefcase className="w-3.5 h-3.5 text-blue-fixed dark:text-blue-fixed-light" />
+                    ) : (
+                      <Search className="w-3.5 h-3.5 text-blue-fixed dark:text-blue-fixed-light" />
+                    )
+                  ) : (
+                    <Briefcase className="w-3.5 h-3.5 text-blue-fixed dark:text-blue-fixed-light" />
+                  )}
+                  <span>
+                    {user
+                      ? isMemberRole
+                        ? 'Ticket summary'
+                        : isOnCommissionPage
+                          ? 'Refer a partner'
+                          : 'Check commissions'
+                      : 'Become a partner'}
+                  </span>
                 </button>
                 <button
-                  onClick={() => handleSuggestionClick(defaultStarterOptions[2].query)}
-                  className="rounded-full border border-blue-fixed dark:border-blue-fixed-light bg-white dark:bg-slate-900 text-blue-fixed dark:text-blue-fixed-light px-3.5 py-1.5 text-xs font-medium hover:bg-blue-fixed/10 dark:hover:bg-blue-fixed/20 shadow-md transition-all flex items-center gap-1.5 active:scale-95"
+                  type="button"
+                  onClick={() => {
+                    playChime();
+                    setIsOpen(true);
+                    setShowTeaser(false);
+                    setTimeout(() => inputRef.current?.focus(), 150);
+                  }}
+                  className="rounded-full border border-blue-fixed dark:border-blue-fixed-light bg-white dark:bg-slate-900 text-blue-fixed dark:text-blue-fixed-light px-3.5 py-1.5 text-xs font-medium hover:bg-[#eff6ff] dark:hover:bg-[#172554] shadow-md transition-all flex items-center gap-1.5 active:scale-95"
                 >
                   <HelpCircle className="w-3.5 h-3.5 text-blue-fixed dark:text-blue-fixed-light" />
                   <span>Ask a question</span>
@@ -538,7 +688,24 @@ export function AssistantWidget() {
             )}
 
             {/* Messages Body */}
-            <div className="flex-1 overflow-y-auto px-3.5 py-2 space-y-3">
+            <div
+              ref={messagesContainerRef}
+              onWheel={() => {
+                if (isStreaming) userScrolledDuringTurnRef.current = true;
+              }}
+              onTouchMove={() => {
+                if (isStreaming) userScrolledDuringTurnRef.current = true;
+              }}
+              onScroll={(e) => {
+                if (
+                  isStreaming &&
+                  Math.abs(e.currentTarget.scrollTop - expectedScrollTopRef.current) > 24
+                ) {
+                  userScrolledDuringTurnRef.current = true;
+                }
+              }}
+              className="relative flex-1 overflow-y-auto px-3.5 py-2 space-y-3"
+            >
               {/* Centered Date/Time Stamp */}
               <div className="text-center my-1.5">
                 <span className="text-[10px] text-muted-foreground font-medium bg-muted/50 dark:bg-muted/30 px-2.5 py-0.5 rounded-full">
@@ -580,9 +747,14 @@ export function AssistantWidget() {
               )}
 
               {/* Message History */}
-              {messages.map((msg) => (
+              {messages.map((msg, idx) => (
                 <div
                   key={msg.id}
+                  ref={
+                    idx === messages.length - 1 && msg.role === 'assistant'
+                      ? latestAssistantMsgRef
+                      : undefined
+                  }
                   className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}
                 >
                   <div
@@ -624,7 +796,19 @@ export function AssistantWidget() {
                       }`}
                     >
                       <Sparkles className="w-3 h-3 flex-shrink-0" />
-                      <span>Action executed: {msg.uiAction.action}</span>
+                      <span>
+                        {msg.uiAction.action === 'applyFilter'
+                          ? msg.uiAction.payload?.navigatedTo
+                            ? `Opened ${msg.uiAction.payload.navigatedTo} & applied filter`
+                            : 'Filter applied on this page'
+                          : msg.uiAction.action === 'navigate'
+                            ? msg.uiAction.payload?.route
+                              ? `Opened ${msg.uiAction.payload.route}`
+                              : 'Navigated'
+                            : msg.uiAction.action === 'resetFilters'
+                              ? 'Filters cleared'
+                              : `Action executed: ${msg.uiAction.action}`}
+                      </span>
                     </div>
                   ) : null}
 
@@ -730,8 +914,8 @@ export function AssistantWidget() {
                           }
                           className={
                             isContextual
-                              ? 'whitespace-nowrap inline-flex items-center gap-1 px-3 py-1 rounded-full bg-blue-fixed hover:bg-blue-fixed/90 border border-blue-fixed text-xs font-medium text-white shadow-sm transition-all flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-fixed focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed'
-                              : 'whitespace-nowrap inline-flex items-center gap-1 px-3 py-1 rounded-full bg-card dark:bg-slate-800 border border-blue-fixed/30 dark:border-blue-fixed-light/40 hover:bg-blue-fixed/10 dark:hover:bg-blue-fixed/20 text-xs font-medium text-blue-fixed dark:text-blue-fixed-light shadow-sm transition-all flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-fixed focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed'
+                              ? 'whitespace-nowrap inline-flex items-center gap-1 px-3 py-1 rounded-full bg-blue-fixed hover:bg-blue-fixed-hover border border-blue-fixed text-xs font-medium text-white shadow-sm transition-all flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-fixed focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed'
+                              : 'whitespace-nowrap inline-flex items-center gap-1 px-3 py-1 rounded-full bg-card dark:bg-slate-800 border border-blue-fixed/30 dark:border-blue-fixed-light/40 hover:bg-[#eff6ff] dark:hover:bg-[#172554] text-xs font-medium text-blue-fixed dark:text-blue-fixed-light shadow-sm transition-all flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-fixed focus-visible:ring-offset-1 disabled:opacity-50 disabled:cursor-not-allowed'
                           }
                         >
                           {isContextual &&

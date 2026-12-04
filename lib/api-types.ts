@@ -592,6 +592,41 @@ export interface PaginatedCommissionTransactions {
   pages: number;
 }
 
+export interface CommissionStatusBreakdown {
+  calculated: number;
+  approved: number;
+  paid: number;
+  disputed: number;
+  rejected: number;
+  cancelled: number;
+}
+
+export interface GroupedCommissionTransactions {
+  companyId: number;
+  aggregatorId: string;
+  aggregatorName?: string;
+  totalDisbursedAmount: number;
+  totalFinalCommission: number;
+  transactionCount: number;
+  latestCalculatedAt?: string;
+  statusBreakdown: CommissionStatusBreakdown;
+  transactions: CommissionTransaction[];
+}
+
+export interface PaginatedGroupedCommissionTransactions {
+  success: boolean;
+  message: string;
+  data: GroupedCommissionTransactions[];
+  total: number;
+  totalTransactions: number;
+  calculatedCount?: number;
+  completedCount?: number;
+  totalAmount?: number;
+  page: number;
+  limit: number;
+  pages: number;
+}
+
 export interface CommissionRuleResponse {
   success: boolean;
   message: string;

@@ -2,7 +2,13 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { ChatMessage, SseEvent, SuggestionChip } from '../lib/assistant-types';
+import { useToast } from './use-toast';
+import {
+  ChatMessage,
+  SseEvent,
+  SuggestionChip,
+  getRouteAwareStaticSuggestions,
+} from '../lib/assistant-types';
 import { validateAndExecuteAction, syncAllowlistedRoutes } from '../lib/assistant-action-handler';
 import { getAuthToken } from '../lib/http-client';
 
@@ -29,6 +35,7 @@ function generateOpaqueSessionId(): string {
 export function useAssistantChat(currentUser?: any) {
   const router = useRouter();
   const pathname = usePathname();
+  const { toast } = useToast();
 
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -39,6 +46,26 @@ export function useAssistantChat(currentUser?: any) {
   const [lastUserId, setLastUserId] = useState<string | null>(null);
 
   const abortControllerRef = useRef<AbortController | null>(null);
+  const pendingNavigationNoticeRef = useRef<{ action: string; targetPath: string } | null>(null);
+  const autoMinimizeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastRouteSyncedRef = useRef<string>('');
+  const lastRoleSyncedRef = useRef<string>('');
+
+  const clearPendingAutoMinimize = useCallback(() => {
+    if (autoMinimizeTimerRef.current) {
+      clearTimeout(autoMinimizeTimerRef.current);
+      autoMinimizeTimerRef.current = null;
+    }
+    pendingNavigationNoticeRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (autoMinimizeTimerRef.current) {
+        clearTimeout(autoMinimizeTimerRef.current);
+      }
+    };
+  }, []);
 
   // Sync allowlisted routes from backend on mount to prevent drift
   useEffect(() => {
@@ -79,68 +106,61 @@ export function useAssistantChat(currentUser?: any) {
     }
   }, [currentUser, lastUserId]);
 
-  // Set default suggestions based on role / mode (never overwrite while streaming)
+  // Keep default/static suggestion pills synchronized with role and active route without clobbering server-deduplicated pills after a reply
   useEffect(() => {
-    if (isStreaming || suggestions.length > 0) return;
+    if (isStreaming) return;
 
-    if (!currentUser) {
-      setSuggestions(
-        toStaticChips([
-          'How do I become a DSA partner?',
-          'What commission rates are offered?',
-          'Which lenders are available?',
-          'Talk to our partnership team',
-        ]),
-      );
-    } else {
-      const normalizedRole = String(currentUser?.role || '')
-        .toLowerCase()
-        .replace(/\s+/g, '_');
+    const normalizedPath = (pathname || '/').split('?')[0].trim().replace(/\/+$/, '') || '/';
+    const roleKey = `${currentUser?._id || currentUser?.id || 'visitor'}:${currentUser?.role || 'visitor'}`;
+    const routeOrRoleChanged =
+      lastRouteSyncedRef.current !== normalizedPath || lastRoleSyncedRef.current !== roleKey;
 
-      if (normalizedRole === 'aggregator_admin' || normalizedRole === 'super_admin') {
-        setSuggestions(
-          toStaticChips([
-            'Show my dashboard metrics',
-            'My ticket summary',
-            'What is my pending commission?',
-            'Filter approved applications',
-            'Check my profile completion',
-          ]),
-        );
-      } else if (normalizedRole === 'aggregator_member') {
-        setSuggestions(
-          toStaticChips([
-            'My submitted applications',
-            'My ticket summary',
-            'How do I complete loan files?',
-            'Lender partner products',
-          ]),
-        );
-      } else {
-        setSuggestions(
-          toStaticChips([
-            'Show my dashboard metrics',
-            'My ticket summary',
-            'Which lenders are available?',
-          ]),
-        );
-      }
+    if (!routeOrRoleChanged && !(messages.length === 0 && suggestions.length === 0)) {
+      return;
     }
-  }, [currentUser, isStreaming, suggestions.length]);
+
+    lastRouteSyncedRef.current = normalizedPath;
+    lastRoleSyncedRef.current = roleKey;
+    const routeStaticChips = toStaticChips(
+      getRouteAwareStaticSuggestions(currentUser?.role, normalizedPath, Boolean(currentUser)),
+    );
+
+    if (messages.length === 0) {
+      setSuggestions(routeStaticChips);
+      return;
+    }
+
+    // Preserve any non-redundant contextual pills from the current turn while refreshing static route pills
+    setSuggestions((prev) => {
+      const contextual = prev.filter(
+        (chip) =>
+          chip.contextual &&
+          !(
+            chip.action === 'navigate' &&
+            (chip.target || '').replace(/\/+$/, '') === normalizedPath
+          ),
+      );
+      const seenLabels = new Set(contextual.map((c) => c.label.toLowerCase()));
+      const mergedStatic = routeStaticChips.filter((c) => !seenLabels.has(c.label.toLowerCase()));
+      return [...contextual, ...mergedStatic];
+    });
+  }, [currentUser, pathname, isStreaming, messages.length]);
 
   const abortStream = useCallback(() => {
+    clearPendingAutoMinimize();
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
     setIsStreaming(false);
     setStatusText(null);
-  }, []);
+  }, [clearPendingAutoMinimize]);
 
   const sendMessage = useCallback(
     async (text: string) => {
       const trimmed = text.trim();
       if (!trimmed || isStreaming) return;
+      clearPendingAutoMinimize();
 
       const userMsgId = `msg_u_${Date.now()}`;
       const assistantMsgId = `msg_a_${Date.now()}`;
@@ -193,6 +213,7 @@ export function useAssistantChat(currentUser?: any) {
           body: JSON.stringify({
             message: trimmed,
             sessionId: sessionId || undefined,
+            currentRoute: pathname || '/',
           }),
           signal: abortControllerRef.current.signal,
         });
@@ -271,12 +292,24 @@ export function useAssistantChat(currentUser?: any) {
                       pathname,
                     );
                     if (actionResult.executed) {
+                      const enrichedPayload = actionResult.navigated
+                        ? {
+                            ...(event.payload || {}),
+                            navigatedTo: actionResult.targetPath,
+                          }
+                        : event.payload;
+                      if (actionResult.navigated && actionResult.targetPath) {
+                        pendingNavigationNoticeRef.current = {
+                          action: event.action,
+                          targetPath: actionResult.targetPath,
+                        };
+                      }
                       setMessages((prev) =>
                         prev.map((msg) =>
                           msg.id === assistantMsgId
                             ? {
                                 ...msg,
-                                uiAction: { action: event.action!, payload: event.payload },
+                                uiAction: { action: event.action!, payload: enrichedPayload },
                               }
                             : msg,
                         ),
@@ -287,7 +320,16 @@ export function useAssistantChat(currentUser?: any) {
 
                 case 'suggestions':
                   if (Array.isArray(event.suggestedReplies) && event.suggestedReplies.length > 0) {
-                    setSuggestions(event.suggestedReplies);
+                    const normalizedPath = (pathname || '/').replace(/\/+$/, '') || '/';
+                    setSuggestions(
+                      event.suggestedReplies.filter(
+                        (chip) =>
+                          !(
+                            chip.action === 'navigate' &&
+                            (chip.target || '').replace(/\/+$/, '') === normalizedPath
+                          ),
+                      ),
+                    );
                   } else if (Array.isArray(event.items)) {
                     setSuggestions(toStaticChips(event.items));
                   }
@@ -302,6 +344,24 @@ export function useAssistantChat(currentUser?: any) {
                         msg.id === assistantMsgId ? { ...msg, id: event.messageId! } : msg,
                       ),
                     );
+                  }
+                  if (pendingNavigationNoticeRef.current) {
+                    const navNotice = pendingNavigationNoticeRef.current;
+                    pendingNavigationNoticeRef.current = null;
+                    toast({
+                      title:
+                        navNotice.action === 'applyFilter'
+                          ? 'Navigated & Filter Applied'
+                          : 'Page Opened',
+                      description:
+                        navNotice.action === 'applyFilter'
+                          ? `Opened ${navNotice.targetPath} with your requested filter.`
+                          : `Opened ${navNotice.targetPath}.`,
+                    });
+                    autoMinimizeTimerRef.current = setTimeout(() => {
+                      setIsOpen(false);
+                      autoMinimizeTimerRef.current = null;
+                    }, 1100);
                   }
                   break;
 
@@ -387,6 +447,13 @@ export function useAssistantChat(currentUser?: any) {
     [sessionId],
   );
 
+  const clearChatArea = useCallback(() => {
+    abortStream();
+    lastRouteSyncedRef.current = '';
+    setMessages([]);
+    setStatusText(null);
+  }, [abortStream]);
+
   const clearSession = useCallback(async () => {
     abortStream();
     if (sessionId) {
@@ -413,6 +480,7 @@ export function useAssistantChat(currentUser?: any) {
       }
     }
 
+    lastRouteSyncedRef.current = '';
     setMessages([]);
     setSuggestions([]);
     setStatusText(null);
@@ -436,7 +504,21 @@ export function useAssistantChat(currentUser?: any) {
         );
         if (!res.executed) {
           sendMessage(chip.label);
+          return;
         }
+        // Clear consumed contextual navigate pill, record navigation in chat log, and minimize modal to reveal destination
+        setSuggestions((prev) => prev.filter((s) => s.id !== chip.id));
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `msg_nav_${Date.now()}`,
+            role: 'assistant',
+            content: `Opened **${chip.target}**.`,
+            uiAction: { action: 'navigate', payload: { route: chip.target } },
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+          },
+        ]);
+        setIsOpen(false);
         return;
       }
       sendMessage(chip.target || chip.label);
@@ -454,6 +536,7 @@ export function useAssistantChat(currentUser?: any) {
     sendMessage,
     executeSuggestion,
     abortStream,
+    clearChatArea,
     clearSession,
     submitFeedback,
   };

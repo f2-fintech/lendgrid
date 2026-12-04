@@ -2,6 +2,7 @@ import { gqlFetch } from './http-client'
 import {
   PaginatedCommissionRules,
   PaginatedCommissionTransactions,
+  PaginatedGroupedCommissionTransactions,
   CommissionRuleResponse,
   CommissionTransactionResponse,
   CreateCommissionRuleInput,
@@ -309,6 +310,91 @@ export const commissionsApi = {
         filters: params?.filters,
       },
     }).then(res => res.getCommissionTransactions),
+
+  /**
+   * Get paginated list of commission transactions grouped by aggregator
+   */
+  getGroupedTransactions: (params?: {
+    page?: number
+    limit?: number
+    filters?: CommissionTransactionFilterInput
+  }) =>
+    gqlFetch<{ getGroupedCommissionTransactions: PaginatedGroupedCommissionTransactions }>({
+      query: `
+      query GetGroupedCommissionTransactions($page: Int, $limit: Int, $filters: CommissionTransactionFilterInput) {
+        getGroupedCommissionTransactions(page: $page, limit: $limit, filters: $filters) {
+          success
+          message
+          data {
+            companyId
+            aggregatorId
+            aggregatorName
+            totalDisbursedAmount
+            totalFinalCommission
+            transactionCount
+            latestCalculatedAt
+            statusBreakdown {
+              calculated
+              approved
+              paid
+              disputed
+              rejected
+              cancelled
+            }
+            transactions {
+              id
+              ticketId
+              aggregatorId
+              aggregatorName
+              companyId
+              disbursedAmount
+              disbursedDate
+              cashbackAmount
+              grossCommission
+              commissionAfterCashback
+              commissionType
+              commissionRate
+              commissionRateSource
+              tdsRate
+              tdsAmount
+              finalCommission
+              caseType
+              loanType
+              loanCategory
+              aggregatorType
+              status
+              aggregatorRank
+              provider
+              calculatedAt
+              approvedAt
+              paidAt
+              utrNumber
+              paymentProofUrl
+              adminNotes
+              remarks
+              createdAt
+              updatedAt
+              approvedBy
+              paidBy
+            }
+          }
+          total
+          totalTransactions
+          calculatedCount
+          completedCount
+          totalAmount
+          page
+          limit
+          pages
+        }
+      }
+    `,
+      variables: {
+        page: params?.page,
+        limit: params?.limit,
+        filters: params?.filters,
+      },
+    }).then(res => res.getGroupedCommissionTransactions),
 
   /**
    * Calculate commission for an application

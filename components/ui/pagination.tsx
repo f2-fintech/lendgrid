@@ -11,6 +11,8 @@ export type TablePaginationProps = {
   total?: number
   totalItems?: number
   pageSizeOptions?: number[]
+  pageSizeLabel?: string
+  itemNamePlural?: string
   onPageChange: (page: number) => void | Promise<void>
   onPageSizeChange?: (size: number) => void | Promise<void>
   className?: string
@@ -23,6 +25,8 @@ export function TablePagination({
   total: propTotal,
   totalItems,
   pageSizeOptions = [5, 10, 20],
+  pageSizeLabel = "Rows per page",
+  itemNamePlural,
   onPageChange,
   onPageSizeChange,
   className,
@@ -39,7 +43,7 @@ export function TablePagination({
       className={`flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between border-t border-border pt-4 ${className || ""}`}
     >
       <div className="flex items-center gap-2">
-        <span className="text-sm text-muted-foreground">Rows per page</span>
+        <span className="text-sm text-muted-foreground">{pageSizeLabel}</span>
         <Select
           value={String(pageSize)}
           onValueChange={async (val) => {
@@ -64,7 +68,7 @@ export function TablePagination({
 
       <div className="flex items-center gap-4">
         <div className="text-sm text-muted-foreground tabular-nums">
-          {start}–{end} of {total}
+          {itemNamePlural ? `Showing ${start}–${end} of ${total} ${itemNamePlural}` : `${start}–${end} of ${total}`}
         </div>
         <div className="flex items-center gap-2">
           <Button
