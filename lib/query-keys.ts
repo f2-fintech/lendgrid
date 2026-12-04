@@ -107,6 +107,14 @@ export const queryKeys = {
                 status?: CommissionStatus
                 productType?: string
             }) => [...queryKeys.commissions.transactions.all, 'list', filters] as const,
+            groupedList: (filters?: {
+                page?: number
+                limit?: number
+                aggregatorId?: string
+                status?: CommissionStatus
+                loanType?: string
+                searchTerm?: string
+            }) => [...queryKeys.commissions.transactions.all, 'grouped-list', filters] as const,
             detail: (id: string) => [...queryKeys.commissions.transactions.all, 'detail', id] as const,
         },
     },

@@ -153,6 +153,22 @@ export function useCommissionTransactions({
 }
 
 /**
+ * Fetch commission transactions grouped by aggregator with pagination and filters
+ */
+export function useGroupedCommissionTransactions({
+    page = 1,
+    limit = 10,
+    filters,
+    enabled = true,
+}: UseCommissionTransactionsProps = {}) {
+    return useQuery({
+        queryKey: queryKeys.commissions.transactions.groupedList({ page, limit, ...filters }),
+        queryFn: () => commissionsApi.getGroupedTransactions({ page, limit, filters }),
+        enabled,
+    })
+}
+
+/**
  * Calculate commission for an application
  */
 export function useCalculateCommission() {
