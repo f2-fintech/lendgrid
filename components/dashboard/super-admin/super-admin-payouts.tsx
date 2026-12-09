@@ -59,13 +59,13 @@ const STATUS_BREAKDOWN_CONFIG: Array<{
   status: CommissionStatus
   label: string
 }> = [
-  { key: 'calculated', status: CommissionStatus.CALCULATED, label: 'Calculated' },
-  { key: 'approved', status: CommissionStatus.APPROVED, label: 'Approved' },
-  { key: 'paid', status: CommissionStatus.PAID, label: 'Completed' },
-  { key: 'disputed', status: CommissionStatus.DISPUTED, label: 'Disputed' },
-  { key: 'rejected', status: CommissionStatus.REJECTED, label: 'Rejected' },
-  { key: 'cancelled', status: CommissionStatus.CANCELLED, label: 'Cancelled' },
-]
+    { key: 'calculated', status: CommissionStatus.CALCULATED, label: 'Calculated' },
+    { key: 'approved', status: CommissionStatus.APPROVED, label: 'Approved' },
+    { key: 'paid', status: CommissionStatus.PAID, label: 'Completed' },
+    { key: 'disputed', status: CommissionStatus.DISPUTED, label: 'Disputed' },
+    { key: 'rejected', status: CommissionStatus.REJECTED, label: 'Rejected' },
+    { key: 'cancelled', status: CommissionStatus.CANCELLED, label: 'Cancelled' },
+  ]
 
 function getGroupKey(group: CommissionGroupSummary): string {
   return `${group.companyId}::${group.aggregatorId}::${group.aggregatorName ?? ''}`
@@ -272,7 +272,7 @@ export function SuperAdminPayouts() {
   const [searchTerm, setSearchTerm] = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
   const [filterStatus, setFilterStatus] = useState('')
-  const [filterMonth, setFilterMonth] = useState('all')
+  const [filterMonth, setFilterMonth] = useState(() => String(new Date().getMonth() + 1))
   const [filterYear, setFilterYear] = useState(() => String(new Date().getFullYear()))
   const [selectedPayout, setSelectedPayout] = useState<CommissionTransaction | null>(null)
   const [isViewDialogOpen, setIsViewDialogOpen] = useState(false)
@@ -711,20 +711,21 @@ export function SuperAdminPayouts() {
         transition={{ duration: 0.6, delay: 0.2 }}
       >
         <Card className="bg-card border-border">
-          <CardHeader>
-            <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4">
-              <div className="w-full lg:w-auto">
+          <CardHeader className="space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
                 <CardTitle className="text-foreground">All Commission Transactions</CardTitle>
                 <CardDescription className="text-muted-foreground mt-1">
                   Track and manage commission transactions
                 </CardDescription>
               </div>
-              <div className="flex flex-col sm:flex-row flex-wrap items-start sm:items-center gap-3 w-full lg:w-auto">
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                 <Button
                   onClick={() => handleExportDownload('dsa-billing')}
                   disabled={downloadingExport !== null}
                   variant="outline"
-                  className="bg-background border-border text-foreground hover:bg-muted whitespace-nowrap"
+                  size="sm"
+                  className="h-9 px-3.5 bg-background border-border text-foreground hover:bg-muted whitespace-nowrap"
                 >
                   {downloadingExport === 'dsa-billing' ? (
                     <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -737,7 +738,8 @@ export function SuperAdminPayouts() {
                   onClick={() => handleExportDownload('summary')}
                   disabled={downloadingExport !== null}
                   variant="outline"
-                  className="bg-background border-border text-foreground hover:bg-muted whitespace-nowrap"
+                  size="sm"
+                  className="h-9 px-3.5 bg-background border-border text-foreground hover:bg-muted whitespace-nowrap"
                 >
                   {downloadingExport === 'summary' ? (
                     <Loader2 className="w-4 h-4 mr-2 animate-spin" />
@@ -746,18 +748,23 @@ export function SuperAdminPayouts() {
                   )}
                   Summary Excel
                 </Button>
-                <div className="relative w-full sm:w-auto">
-                  <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-muted-foreground w-4 h-4" />
-                  <Input
-                    placeholder="Search by ticket ID or aggregator..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="pl-10 bg-background border-border text-foreground w-full sm:w-72"
-                  />
-                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-col md:flex-row items-stretch md:items-center gap-3 rounded-xl border border-border/60 bg-muted/20 p-3">
+              <div className="relative flex-1 min-w-0">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground w-4 h-4" />
+                <Input
+                  placeholder="Search by ticket ID or aggregator..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="h-9 pl-9 bg-background border-border text-foreground w-full"
+                />
+              </div>
+              <div className="grid grid-cols-2 sm:flex sm:items-center gap-2.5 shrink-0">
                 <Select value={filterStatus} onValueChange={setFilterStatus}>
-                  <SelectTrigger className="w-full sm:w-40 bg-background border-border text-foreground">
-                    <SelectValue placeholder="Status" />
+                  <SelectTrigger className="h-9 w-full sm:w-40 bg-background border-border text-foreground">
+                    <SelectValue placeholder="All Status" />
                   </SelectTrigger>
                   <SelectContent className="bg-popover border-border text-popover-foreground">
                     <SelectItem value="all">All Status</SelectItem>
@@ -770,7 +777,7 @@ export function SuperAdminPayouts() {
                   </SelectContent>
                 </Select>
                 <Select value={filterMonth} onValueChange={setFilterMonth}>
-                  <SelectTrigger className="w-full sm:w-40 bg-background border-border text-foreground">
+                  <SelectTrigger className="h-9 w-full sm:w-40 bg-background border-border text-foreground">
                     <SelectValue placeholder="All months" />
                   </SelectTrigger>
                   <SelectContent className="bg-popover border-border text-popover-foreground">
@@ -782,7 +789,7 @@ export function SuperAdminPayouts() {
                   </SelectContent>
                 </Select>
                 <Select value={filterYear} onValueChange={setFilterYear}>
-                  <SelectTrigger className="w-full sm:w-28 bg-background border-border text-foreground">
+                  <SelectTrigger className="col-span-2 sm:col-span-1 h-9 w-full sm:w-28 bg-background border-border text-foreground">
                     <SelectValue placeholder="Year" />
                   </SelectTrigger>
                   <SelectContent className="bg-popover border-border text-popover-foreground">
