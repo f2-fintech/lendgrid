@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import { usersApi } from './users-api'
+import { queryClient } from './query-client'
+import { queryKeys } from './query-keys'
 import { decodeJwt } from './utils'
 
 export type AppRole = 'super_admin' | 'aggregator_admin' | 'aggregator_member' | 'lender_admin' | 'lendgrid_sales'
@@ -62,10 +64,16 @@ export function useAuth(requiredRole?: AppRole | AppRole[]) {
 					});
 					fetchedRole = 'lendgrid_sales';
 				} else {
-					const profileResp: any = await usersApi.profile()
-					fetchedRole = profileResp?.profile?.role ? mapRole(profileResp.profile.role) : undefined
+					const profile = await queryClient.fetchQuery({
+						queryKey: queryKeys.users.profile(),
+						queryFn: async () => {
+							const response = await usersApi.profile()
+							return response.profile
+						},
+					})
+					fetchedRole = profile?.role ? mapRole(profile.role) : undefined
 
-					setUser(profileResp?.profile)
+					setUser(profile)
 					if (fetchedRole) setRole(fetchedRole)
 				}
 

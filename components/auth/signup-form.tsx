@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import Script from "next/script";
 import { useState, useEffect, useRef } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -79,10 +79,16 @@ declare global {
 }
 
 export function SignupForm() {
-  const searchParams = useSearchParams();
-  const referralCode = searchParams.get('ref') || '';
-  const inviteType = searchParams.get('type') || '';
-  const parentCompanyName = searchParams.get('c_name') || '';
+  const [referralCode, setReferralCode] = useState('');
+  const [inviteType, setInviteType] = useState('');
+  const [parentCompanyName, setParentCompanyName] = useState('');
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setReferralCode(params.get('ref') || '');
+    setInviteType(params.get('type') || '');
+    setParentCompanyName(params.get('c_name') || '');
+  }, []);
 
   // Differentiate between 3 flows:
   // 1. OMS / HRMS staff referral (OMS-, F2-, F3-, INT-, F0xx prefix) -> Independent Channel Partner (AGGREGATOR_ADMIN)
@@ -152,12 +158,12 @@ export function SignupForm() {
   }, [referralCode, setValue]);
 
   useEffect(() => {
-    const roleParam = searchParams.get('role');
+    const roleParam = new URLSearchParams(window.location.search).get('role');
     const userType = mapLoginRoleToSignupType(roleParam);
     if (userType) {
       console.log(userType, 'condition')
     }
-  }, [searchParams, setValue]);
+  }, [setValue]);
 
   // Initialize Turnstile widget
   useEffect(() => {

@@ -47,8 +47,13 @@ let serverRoleAllowlist: Record<string, string[]> | null = null;
 
 export async function syncAllowlistedRoutes(apiBaseUrl: string = 'http://localhost:4000'): Promise<void> {
   if (serverRoleAllowlist) return;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 5000);
   try {
-    const res = await fetch(`${apiBaseUrl}/api/v1/assistant/routes`, { credentials: 'include' });
+    const res = await fetch(`${apiBaseUrl}/api/v1/assistant/routes`, {
+      credentials: 'include',
+      signal: controller.signal,
+    });
     if (res.ok) {
       const data = await res.json();
       if (data?.roleRouteAllowlist) {
@@ -57,6 +62,8 @@ export async function syncAllowlistedRoutes(apiBaseUrl: string = 'http://localho
     }
   } catch (err: any) {
     console.debug('[Assistant Client] Using bundled route allowlist fallback:', err.message);
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 

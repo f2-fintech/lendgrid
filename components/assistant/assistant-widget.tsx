@@ -38,6 +38,8 @@ import {
 } from '@/lib/assistant-types';
 import { decodeJwt, deleteCookie } from '@/lib/utils';
 import { usersApi } from '@/lib/users-api';
+import { queryClient } from '@/lib/query-client';
+import { queryKeys } from '@/lib/query-keys';
 
 const HIDDEN_ROUTES = [
   '/login',
@@ -118,9 +120,15 @@ export function AssistantWidget() {
           return;
         }
 
-        const profileResp: any = await usersApi.profile();
+        const profile = await queryClient.fetchQuery({
+          queryKey: queryKeys.users.profile(),
+          queryFn: async () => {
+            const response = await usersApi.profile();
+            return response.profile;
+          },
+        });
         if (active) {
-          setUser(profileResp?.profile || null);
+          setUser(profile || null);
         }
       } catch {
         deleteCookie('lendgrid_cookie');
@@ -143,20 +151,28 @@ export function AssistantWidget() {
   // Query backend ASSISTANT_ENABLED kill-switch
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
     const apiUrl =
       process.env.NEXT_PUBLIC_API_BASE_URL ||
       process.env.NEXT_PUBLIC_API_URL ||
       'http://localhost:4000';
-    fetch(`${apiUrl}/api/v1/assistant/config`, { credentials: 'omit' })
+    fetch(`${apiUrl}/api/v1/assistant/config`, {
+      credentials: 'omit',
+      signal: controller.signal,
+    })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (active && data && typeof data.assistantEnabled === 'boolean') {
           setIsEnabled(data.assistantEnabled);
         }
       })
-      .catch(() => { });
+      .catch(() => { })
+      .finally(() => clearTimeout(timeoutId));
     return () => {
       active = false;
+      clearTimeout(timeoutId);
+      controller.abort();
     };
   }, []);
 
