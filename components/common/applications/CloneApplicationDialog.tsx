@@ -57,6 +57,7 @@ const DEFAULT_PROVIDERS = [
   'Bajaj Finance',
   'Bajaj Market',
   'Bank of Baroda',
+  'Bandhan Bank',
   'BOI',
   'Canara Bank',
   'Cholamandalam',

@@ -43,6 +43,7 @@ const AVAILABLE_LENDERS = [
     'Bajaj Finance',
     'Bajaj Market',
     'Bank of Baroda',
+    'Bandhan Bank',
     'BOI',
     'Canara Bank',
     'Cholamandalam',
