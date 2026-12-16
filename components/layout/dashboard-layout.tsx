@@ -21,6 +21,7 @@ import {
   GraduationCap,
   ExternalLink,
   Database,
+  Cake,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
@@ -297,6 +298,12 @@ const navigationConfig = {
           url: navigationPaths.lendgridSales.partners,
           icon: Users,
         },
+        // Uncomment to enable the Customer Birthdays sidebar menu
+        // {
+        //   title: "Customer Birthdays",
+        //   url: navigationPaths.lendgridSales.birthdays,
+        //   icon: Cake,
+        // },
       ],
     },
   ],
@@ -337,6 +344,7 @@ function AppSidebar({
         items: group.items.filter(
           (item) =>
             item.url !== navigationPaths.lendgridSales.dashboard &&
+            item.url !== navigationPaths.lendgridSales.birthdays &&
             item.title !== "Applications"
         ),
       }));

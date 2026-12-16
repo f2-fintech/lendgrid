@@ -179,4 +179,12 @@ export const queryKeys = {
         partnerApps: (aggregatorProfileId?: string) =>
             [...queryKeys.omsReferrals.all, 'partnerApps', aggregatorProfileId] as const,
     },
+
+    // Customer Birthdays (LendGrid Sales)
+    birthdays: {
+        all: ['birthdays'] as const,
+        list: () => [...queryKeys.birthdays.all, 'list'] as const,
+        month: (year?: number, month?: number) =>
+            [...queryKeys.birthdays.all, 'list', { year, month }] as const,
+    },
 } as const

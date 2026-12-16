@@ -664,6 +664,59 @@ export interface PaginatedAggregatorCommissionTransactions {
   pages: number;
 }
 
+export type BirthdayBucket = 'TODAY' | 'UPCOMING' | 'MISSED' | 'THIS_MONTH';
+
+export interface CustomerBirthdayItem {
+  customerId: number;
+  name: string;
+  email?: string;
+  contact?: string;
+  normalizedPhone?: string;
+  dob: string;
+  wishYear: number;
+  ageTurning: number;
+  daysUntilBirthday: number;
+  bucket: BirthdayBucket;
+  isThisMonth: boolean;
+  companyId?: number;
+  applicationCount: number;
+  isWished: boolean;
+  wishedAt?: string;
+  lastWishedMessage?: string;
+}
+
+export interface CustomerBirthdaySummary {
+  todayCount: number;
+  upcomingCount: number;
+  missedCount: number;
+  wishedCount: number;
+  totalCount: number;
+}
+
+export interface CustomerBirthdaysResponse {
+  success: boolean;
+  message: string;
+  summary: CustomerBirthdaySummary;
+  data: CustomerBirthdayItem[];
+}
+
+export interface MarkBirthdayWishedInput {
+  customerId: number;
+  wishYear: number;
+  customerName: string;
+  customerContact?: string;
+  companyId?: number;
+  message: string;
+}
+
+export interface MarkBirthdayWishedResponse {
+  success: boolean;
+  message: string;
+  customerId: number;
+  wishYear: number;
+  wishedAt: string;
+}
+
 export interface CommissionRuleResponse {
   success: boolean;
   message: string;
