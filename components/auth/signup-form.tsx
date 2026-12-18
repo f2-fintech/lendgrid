@@ -87,7 +87,8 @@ export function SignupForm() {
     const params = new URLSearchParams(window.location.search);
     setReferralCode(params.get('ref') || '');
     setInviteType(params.get('type') || '');
-    setParentCompanyName(params.get('c_name') || '');
+    setParentCompanyName(params.get('c_name') || params.get('company_name') ||
+      params.get('companyName') || '');
   }, []);
 
   // Differentiate between 3 flows:
@@ -112,19 +113,22 @@ export function SignupForm() {
   const router = useRouter();
 
   useEffect(() => {
-    if (typeof window !== 'undefined') {
+    if (typeof window !== 'undefined' && referralCode) {
       const userAgent = window.navigator.userAgent || window.navigator.vendor || (window as any).opera;
       const isMobileDevice = /android|iphone|ipad|ipod/i.test(userAgent);
+      const isAndroid = /android/i.test(userAgent);
       if (isMobileDevice) {
         setIsMobile(true);
         setShowAppPrompt(true);
-        
-        // Attempt automatic deep link redirect
-        const deepLinkUrl = `lendgridmobile://signup?ref=${encodeURIComponent(referralCode)}&type=${encodeURIComponent(inviteType || (isMemberInvite ? 'member' : 'partner'))}&c_name=${encodeURIComponent(parentCompanyName)}`;
-        const timer = setTimeout(() => {
-          window.location.href = deepLinkUrl;
-        }, 800);
-        return () => clearTimeout(timer);
+
+        // MobileRedirect handles Android intent:// + Play Store fallback; only auto-redirect via custom scheme on iOS.
+        if (!isAndroid) {
+          const deepLinkUrl = `lendgridmobile://signup?ref=${encodeURIComponent(referralCode)}&type=${encodeURIComponent(inviteType || (isMemberInvite ? 'member' : 'partner'))}&c_name=${encodeURIComponent(parentCompanyName)}`;
+          const timer = setTimeout(() => {
+            window.location.href = deepLinkUrl;
+          }, 800);
+          return () => clearTimeout(timer);
+        }
       }
     }
   }, [referralCode, inviteType, isMemberInvite, parentCompanyName]);
@@ -244,16 +248,24 @@ export function SignupForm() {
           : data.fullName;
 
       const enteredReferralCode = (data.referralCode || referralCode || '').trim().toUpperCase();
-      if (!isMemberInvite && !enteredReferralCode) {
-        setError('referralCode', {
-          type: 'manual',
-          message: 'Referral code is required',
-        });
-        toast({
-          title: "Referral code required",
-          description: "Please enter a referral code from a Channel Partner, OMS Staff, or Employee Code.",
-          variant: "destructive",
-        });
+      if (!enteredReferralCode) {
+        if (isMemberInvite) {
+          toast({
+            title: "Invalid team invite link",
+            description: "Referral code is missing from this invite link. Please ask your admin to share the link again.",
+            variant: "destructive",
+          });
+        } else {
+          setError('referralCode', {
+            type: 'manual',
+            message: 'Referral code is required',
+          });
+          toast({
+            title: "Referral code required",
+            description: "Please enter a referral code from a Channel Partner, OMS Staff, or Employee Code.",
+            variant: "destructive",
+          });
+        }
         setIsLoading(false);
         return;
       }
@@ -488,9 +500,16 @@ export function SignupForm() {
                   <div className="w-10 h-10 rounded-lg bg-primary/20 flex items-center justify-center text-primary shrink-0">
                     <Users className="w-5 h-5" />
                   </div>
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wider text-primary">Team Member Invitation</p>
-                    <p className="text-sm font-medium text-foreground">
+                  <div className="flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-primary">Team Member Invitation</p>
+                      {referralCode && (
+                        <span className="text-[11px] font-mono font-semibold text-primary bg-primary/10 border border-primary/25 px-2 py-0.5 rounded-full">
+                          Code: {referralCode.toUpperCase()}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm font-medium text-foreground mt-0.5">
                       You are joining <span className="font-bold text-primary">{parentCompanyName || 'Aggregator Agency'}</span> as an internal team member.
                     </p>
                   </div>
@@ -535,11 +554,10 @@ export function SignupForm() {
                     <button
                       type="button"
                       onClick={() => setHasCompany(true)}
-                      className={`p-3 rounded-xl border text-left transition-all flex items-center gap-3 ${
-                        hasCompany
-                          ? 'border-primary bg-primary/10 text-foreground ring-1 ring-primary'
-                          : 'border-border bg-background/50 text-muted-foreground hover:border-border/80'
-                      }`}
+                      className={`p-3 rounded-xl border text-left transition-all flex items-center gap-3 ${hasCompany
+                        ? 'border-primary bg-primary/10 text-foreground ring-1 ring-primary'
+                        : 'border-border bg-background/50 text-muted-foreground hover:border-border/80'
+                        }`}
                     >
                       <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${hasCompany ? 'border-primary' : 'border-muted-foreground'}`}>
                         {hasCompany && <div className="w-2 h-2 rounded-full bg-primary" />}
@@ -553,11 +571,10 @@ export function SignupForm() {
                     <button
                       type="button"
                       onClick={() => setHasCompany(false)}
-                      className={`p-3 rounded-xl border text-left transition-all flex items-center gap-3 ${
-                        !hasCompany
-                          ? 'border-primary bg-primary/10 text-foreground ring-1 ring-primary'
-                          : 'border-border bg-background/50 text-muted-foreground hover:border-border/80'
-                      }`}
+                      className={`p-3 rounded-xl border text-left transition-all flex items-center gap-3 ${!hasCompany
+                        ? 'border-primary bg-primary/10 text-foreground ring-1 ring-primary'
+                        : 'border-border bg-background/50 text-muted-foreground hover:border-border/80'
+                        }`}
                     >
                       <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${!hasCompany ? 'border-primary' : 'border-muted-foreground'}`}>
                         {!hasCompany && <div className="w-2 h-2 rounded-full bg-primary" />}
