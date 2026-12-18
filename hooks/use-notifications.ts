@@ -56,20 +56,27 @@ export function useNotifications({
 
   useEffect(() => {
     if (!enabled) return;
-    let pollIntervalId: any = null;
+    let pollIntervalId: ReturnType<typeof setInterval> | null = null;
     let cancelled = false;
+    let isWsConnectedFn: (() => boolean) | null = null;
 
-    // Fallback polling interval: runs every 10s (<=15s).
-    // Ensures real-time UI refresh even if WS is blocked, failing, or packet delivery is delayed.
-    pollIntervalId = setInterval(async () => {
+    // Fallback polling interval (30s): only runs when WebSocket is disconnected and tab is visible.
+    pollIntervalId = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
+      }
+      if (isWsConnectedFn?.()) {
+        return;
+      }
       queryClient.invalidateQueries({ queryKey: queryKeys.notifications.all });
       queryClient.invalidateQueries({ queryKey: queryKeys.commissions.transactions.all });
-    }, 10000);
+    }, 30000);
 
     // Dynamic import to avoid SSR issues
     import('@/lib/subscription-client')
       .then(async (mod) => {
         if (cancelled) return;
+        isWsConnectedFn = mod.isWebSocketConnected;
 
         const result = await mod.subscribeToNotificationCreated((payload: any) => {
           const notification =

@@ -31,6 +31,7 @@ import { navigationPaths } from "@/lib/navigation"
 import { lenderNames, LendersCarousel } from "@/components/ui/carousel-lenders"
 import Navbar from "@/components/common/Navbar"
 import Footer from "@/components/common/Footer"
+import { CompanyProfileSection } from "@/components/landing/company-profile-section"
 
 const testimonials = [
   {
@@ -745,6 +746,9 @@ export function LandingPage() {
           </div>
         </div>
       </section>
+
+      {/* Company Profile & Awareness Deck */}
+      <CompanyProfileSection />
 
       {/* Testimonials */}
       <section id="testimonials" className="px-6 py-10 relative z-10">

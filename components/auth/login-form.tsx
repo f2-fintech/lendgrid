@@ -7,7 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import Script from "next/script";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   Eye,
   EyeOff,
@@ -88,7 +88,6 @@ export function LoginForm() {
   const turnstileWidgetId = useRef<string | null>(null);
 
   const router = useRouter();
-  const searchParams = useSearchParams();
   const loginMutation = useLogin();
   const { toast } = useToast();
 
@@ -122,7 +121,8 @@ export function LoginForm() {
   const selectedRole = watch("role");
 
   useEffect(() => {
-    const roleParam = searchParams.get("role");
+    const params = new URLSearchParams(window.location.search);
+    const roleParam = params.get("role");
     const validRoles: RoleType[] = [
       "super_admin",
       "aggregator_admin",
@@ -132,7 +132,7 @@ export function LoginForm() {
     if (roleParam && validRoles.includes(roleParam as RoleType)) {
       setValue("role", roleParam as RoleType, { shouldValidate: true });
     }
-  }, [searchParams, setValue]);
+  }, [setValue]);
 
   // Initialize Turnstile widget (only for user login)
   useEffect(() => {
@@ -217,7 +217,10 @@ export function LoginForm() {
         description: result.message || "Welcome back to LendGrid",
       });
 
-      const nextParam = searchParams.get("next");
+      const nextParam =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search).get("next")
+          : null;
 
       if (nextParam) {
         router.push(nextParam);
@@ -372,7 +375,11 @@ export function LoginForm() {
                 <Input
                   id="user-email"
                   type="email"
-                  {...userRegister("email")}
+                  {...userRegister("email", {
+                    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                      e.target.value = e.target.value.toLowerCase();
+                    },
+                  })}
                   className="h-11 rounded-xl bg-background border border-border text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-0"
                   placeholder="Enter your email"
                   disabled={isLoading}
@@ -473,7 +480,11 @@ export function LoginForm() {
                 <Input
                   id="emp-email"
                   type="email"
-                  {...empRegister("email")}
+                  {...empRegister("email", {
+                    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+                      e.target.value = e.target.value.toLowerCase();
+                    },
+                  })}
                   className="h-11 rounded-xl bg-background border border-border text-foreground placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-0"
                   placeholder="Enter your work email"
                   disabled={isLoading}

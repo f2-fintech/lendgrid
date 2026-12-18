@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import Script from "next/script";
 import { useState, useEffect, useRef } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -79,15 +79,23 @@ declare global {
 }
 
 export function SignupForm() {
-  const searchParams = useSearchParams();
-  const referralCode = (searchParams.get('ref') || '').trim();
-  const inviteType = (searchParams.get('type') || '').trim().toLowerCase();
-  const parentCompanyName = (
-    searchParams.get('c_name') ||
-    searchParams.get('company_name') ||
-    searchParams.get('companyName') ||
-    ''
-  ).trim();
+  const [referralCode, setReferralCode] = useState('');
+  const [inviteType, setInviteType] = useState('');
+  const [parentCompanyName, setParentCompanyName] = useState('');
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setReferralCode((params.get('ref') || '').trim());
+    setInviteType((params.get('type') || '').trim().toLowerCase());
+    setParentCompanyName(
+      (
+        params.get('c_name') ||
+        params.get('company_name') ||
+        params.get('companyName') ||
+        ''
+      ).trim()
+    );
+  }, []);
 
   // Differentiate between 3 flows:
   // 1. OMS / HRMS staff referral (OMS-, F2-, F3-, INT-, F0xx prefix) -> Independent Channel Partner (AGGREGATOR_ADMIN)
@@ -160,12 +168,12 @@ export function SignupForm() {
   }, [referralCode, setValue]);
 
   useEffect(() => {
-    const roleParam = searchParams.get('role');
+    const roleParam = new URLSearchParams(window.location.search).get('role');
     const userType = mapLoginRoleToSignupType(roleParam);
     if (userType) {
       console.log(userType, 'condition')
     }
-  }, [searchParams, setValue]);
+  }, [setValue]);
 
   // Initialize Turnstile widget
   useEffect(() => {
@@ -245,7 +253,10 @@ export function SignupForm() {
           ? data.companyName
           : data.fullName;
 
-      const enteredReferralCode = (data.referralCode || referralCode || '').trim().toUpperCase();
+      const rawReferralCode = isMemberInvite
+        ? (referralCode || data.referralCode || '')
+        : (data.referralCode !== undefined ? data.referralCode : referralCode);
+      const enteredReferralCode = rawReferralCode.trim().toUpperCase();
       if (!enteredReferralCode) {
         if (isMemberInvite) {
           toast({
@@ -552,11 +563,10 @@ export function SignupForm() {
                     <button
                       type="button"
                       onClick={() => setHasCompany(true)}
-                      className={`p-3 rounded-xl border text-left transition-all flex items-center gap-3 ${
-                        hasCompany
-                          ? 'border-primary bg-primary/10 text-foreground ring-1 ring-primary'
-                          : 'border-border bg-background/50 text-muted-foreground hover:border-border/80'
-                      }`}
+                      className={`p-3 rounded-xl border text-left transition-all flex items-center gap-3 ${hasCompany
+                        ? 'border-primary bg-primary/10 text-foreground ring-1 ring-primary'
+                        : 'border-border bg-background/50 text-muted-foreground hover:border-border/80'
+                        }`}
                     >
                       <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${hasCompany ? 'border-primary' : 'border-muted-foreground'}`}>
                         {hasCompany && <div className="w-2 h-2 rounded-full bg-primary" />}
@@ -570,11 +580,10 @@ export function SignupForm() {
                     <button
                       type="button"
                       onClick={() => setHasCompany(false)}
-                      className={`p-3 rounded-xl border text-left transition-all flex items-center gap-3 ${
-                        !hasCompany
-                          ? 'border-primary bg-primary/10 text-foreground ring-1 ring-primary'
-                          : 'border-border bg-background/50 text-muted-foreground hover:border-border/80'
-                      }`}
+                      className={`p-3 rounded-xl border text-left transition-all flex items-center gap-3 ${!hasCompany
+                        ? 'border-primary bg-primary/10 text-foreground ring-1 ring-primary'
+                        : 'border-border bg-background/50 text-muted-foreground hover:border-border/80'
+                        }`}
                     >
                       <div className={`w-4 h-4 rounded-full border flex items-center justify-center ${!hasCompany ? 'border-primary' : 'border-muted-foreground'}`}>
                         {!hasCompany && <div className="w-2 h-2 rounded-full bg-primary" />}
@@ -633,7 +642,7 @@ export function SignupForm() {
                     {...register('referralCode', {
                       validate: (val) =>
                         isMemberInvite ||
-                        Boolean((val || referralCode || '').trim()) ||
+                        Boolean((val !== undefined ? val : referralCode).trim()) ||
                         'Referral code is required',
                     })}
                     className="h-11 rounded-xl bg-background border border-border text-foreground placeholder:text-muted-foreground font-mono focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-0 uppercase"

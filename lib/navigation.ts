@@ -67,6 +67,7 @@ export const navigationPaths = {
   lendgridSales: {
     dashboard: '/lendgrid-sales',
     partners: '/lendgrid-sales/partners',
+    birthdays: '/lendgrid-sales/birthdays',
     newApplication: '/lendgrid-sales/applications/new',
   }
 }

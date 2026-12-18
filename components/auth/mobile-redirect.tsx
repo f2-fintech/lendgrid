@@ -1,14 +1,12 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'next/navigation'
 import { Loader } from 'lucide-react'
 
 export function MobileRedirect() {
-  const searchParams = useSearchParams()
-  const ref = searchParams.get('ref')
-  const type = searchParams.get('type') || ''
-  const cName = searchParams.get('c_name') || searchParams.get('company_name') || ''
+  const [ref, setRef] = useState('')
+  const [type, setType] = useState('')
+  const [cName, setCName] = useState('')
   const [isRedirecting, setIsRedirecting] = useState(false)
 
   const queryParams = `ref=${encodeURIComponent(ref || '')}${type ? `&type=${encodeURIComponent(type)}` : ''}${cName ? `&c_name=${encodeURIComponent(cName)}` : ''}`
@@ -19,15 +17,26 @@ export function MobileRedirect() {
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search)
+      const refVal = params.get('ref') || ''
+      const typeVal = params.get('type') || ''
+      const cNameVal = params.get('c_name') || params.get('company_name') || ''
+      setRef(refVal)
+      setType(typeVal)
+      setCName(cNameVal)
+
       const isAndroid = /Android/i.test(navigator.userAgent)
-      
-      if (isAndroid && ref) {
+      if (isAndroid && refVal) {
+        const qp = `ref=${encodeURIComponent(refVal)}${typeVal ? `&type=${encodeURIComponent(typeVal)}` : ''}${cNameVal ? `&c_name=${encodeURIComponent(cNameVal)}` : ''}`
+        const refParam = `utm_source=website&${qp}`
+        const psUrl = `https://play.google.com/store/apps/details?id=com.lendgrid.mobile&referrer=${encodeURIComponent(refParam)}`
+        const targetIntent = `intent://signup?${qp}#Intent;scheme=lendgridmobile;package=com.lendgrid.mobile;S.browser_fallback_url=${encodeURIComponent(psUrl)};end;`
         setIsRedirecting(true)
         // Try opening the installed app directly via intent scheme; if not installed, Android opens Play Store
-        window.location.href = intentUrl
+        window.location.href = targetIntent
       }
     }
-  }, [ref, intentUrl])
+  }, [])
 
   if (!isRedirecting) return null
 

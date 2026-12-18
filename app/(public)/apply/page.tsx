@@ -30,7 +30,7 @@ interface AggregatorPublicInfo {
 
 const PROVIDERS = [
     'Let F2 Fintech decide your lender',
-    'ABFL', 'Axis', 'Bajaj Finance', 'Bajaj Market', 'Bank of Baroda',
+    'ABFL', 'Axis', 'Bajaj Finance', 'Bajaj Market', 'Bank of Baroda', 'Bandhan Bank',
     'BOI', 'Canara Bank', 'Cholamandalam', 'Credit Saison', 'Deutsche bank',
     'Godrej', 'HDFC', 'HSBC Bank', 'ICICI', 'IDFC', 'Indusind', 'Incred',
     'Kotak Bank', 'L&T', 'Lending Kart', 'Paysense', 'PNB', 'Poonawala',

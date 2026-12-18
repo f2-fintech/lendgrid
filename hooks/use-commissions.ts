@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query'
 import { commissionsApi } from '@/lib/commission-api'
 import { queryKeys } from '@/lib/query-keys'
 import { useToast } from '@/hooks/use-toast'
@@ -165,6 +165,65 @@ export function useGroupedCommissionTransactions({
         queryKey: queryKeys.commissions.transactions.groupedList({ page, limit, ...filters }),
         queryFn: () => commissionsApi.getGroupedTransactions({ page, limit, filters }),
         enabled,
+    })
+}
+
+/**
+ * Fetch lightweight commission group summaries without nested transactions
+ */
+export function useCommissionGroupSummaries({
+    page = 1,
+    limit = 10,
+    filters,
+    enabled = true,
+}: UseCommissionTransactionsProps = {}) {
+    return useQuery({
+        queryKey: queryKeys.commissions.transactions.groupSummaries({ page, limit, ...filters }),
+        queryFn: () => commissionsApi.getGroupSummaries({ page, limit, filters }),
+        placeholderData: keepPreviousData,
+        enabled,
+    })
+}
+
+interface UseAggregatorCommissionTransactionsProps {
+    companyId: number
+    aggregatorId: string
+    page?: number
+    limit?: number
+    filters?: CommissionTransactionFilterInput
+    enabled?: boolean
+}
+
+/**
+ * Lazily fetch paginated commission transactions for a single aggregator group
+ */
+export function useAggregatorCommissionTransactions({
+    companyId,
+    aggregatorId,
+    page = 1,
+    limit = 10,
+    filters,
+    enabled = false,
+}: UseAggregatorCommissionTransactionsProps) {
+    return useQuery({
+        queryKey: queryKeys.commissions.transactions.byAggregator({
+            companyId,
+            aggregatorId,
+            page,
+            limit,
+            ...filters,
+        }),
+        queryFn: () =>
+            commissionsApi.getTransactionsByAggregator({
+                companyId,
+                aggregatorId,
+                page,
+                limit,
+                filters,
+            }),
+        placeholderData: keepPreviousData,
+        staleTime: 60 * 1000,
+        enabled: enabled && !!aggregatorId,
     })
 }
 
