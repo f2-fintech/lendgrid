@@ -379,7 +379,9 @@ export function TeamManagement() {
                                     <Button
                                         className="w-full bg-primary text-primary-foreground hover:bg-primary/90 font-semibold h-9 shadow-sm"
                                         onClick={() => {
-                                            const url = `${window.location.origin}/signup?ref=${profile.referralCode}&type=member&c_name=${encodeURIComponent(companyName || profile?.companyName || '')}`;
+                                            const code = (profile.referralCode || '').trim();
+                                            const comp = (companyName || profile?.companyName || '').trim();
+                                            const url = `${window.location.origin}/signup?ref=${encodeURIComponent(code)}&type=member&c_name=${encodeURIComponent(comp)}`;
                                             navigator.clipboard.writeText(url)
                                             toast({
                                                 title: "Team Invite Link Copied!",
