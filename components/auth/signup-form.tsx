@@ -85,16 +85,10 @@ export function SignupForm() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    setReferralCode((params.get('ref') || '').trim());
-    setInviteType((params.get('type') || '').trim().toLowerCase());
-    setParentCompanyName(
-      (
-        params.get('c_name') ||
-        params.get('company_name') ||
-        params.get('companyName') ||
-        ''
-      ).trim()
-    );
+    setReferralCode(params.get('ref') || '');
+    setInviteType(params.get('type') || '');
+    setParentCompanyName(params.get('c_name') || params.get('company_name') ||
+      params.get('companyName') || '');
   }, []);
 
   // Differentiate between 3 flows:
@@ -253,10 +247,7 @@ export function SignupForm() {
           ? data.companyName
           : data.fullName;
 
-      const rawReferralCode = isMemberInvite
-        ? (referralCode || data.referralCode || '')
-        : (data.referralCode !== undefined ? data.referralCode : referralCode);
-      const enteredReferralCode = rawReferralCode.trim().toUpperCase();
+      const enteredReferralCode = (data.referralCode || referralCode || '').trim().toUpperCase();
       if (!enteredReferralCode) {
         if (isMemberInvite) {
           toast({
@@ -642,7 +633,7 @@ export function SignupForm() {
                     {...register('referralCode', {
                       validate: (val) =>
                         isMemberInvite ||
-                        Boolean((val !== undefined ? val : referralCode).trim()) ||
+                        Boolean((val || referralCode || '').trim()) ||
                         'Referral code is required',
                     })}
                     className="h-11 rounded-xl bg-background border border-border text-foreground placeholder:text-muted-foreground font-mono focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-0 uppercase"
