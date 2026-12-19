@@ -145,7 +145,6 @@ export function SignupForm() {
     register,
     handleSubmit,
     setValue,
-    setError,
     formState: { errors }
   } = useForm<SignupFormData>({
     resolver: zodResolver(signupSchema),
@@ -248,24 +247,12 @@ export function SignupForm() {
           : data.fullName;
 
       const enteredReferralCode = (data.referralCode || referralCode || '').trim().toUpperCase();
-      if (!enteredReferralCode) {
-        if (isMemberInvite) {
-          toast({
-            title: "Invalid team invite link",
-            description: "Referral code is missing from this invite link. Please ask your admin to share the link again.",
-            variant: "destructive",
-          });
-        } else {
-          setError('referralCode', {
-            type: 'manual',
-            message: 'Referral code is required',
-          });
-          toast({
-            title: "Referral code required",
-            description: "Please enter a referral code from a Channel Partner, OMS Staff, or Employee Code.",
-            variant: "destructive",
-          });
-        }
+      if (isMemberInvite && !enteredReferralCode) {
+        toast({
+          title: "Invalid team invite link",
+          description: "Referral code is missing from this invite link. Please ask your admin to share the link again.",
+          variant: "destructive",
+        });
         setIsLoading(false);
         return;
       }
@@ -620,7 +607,7 @@ export function SignupForm() {
                   <div className="flex items-center justify-between">
                     <Label htmlFor="referralCode" className="text-foreground font-medium flex items-center gap-1.5">
                       <Tag className="w-3.5 h-3.5 text-primary" />
-                      Referral Code <span className="text-primary">*</span>
+                      Referral Code <span className="text-xs font-normal text-muted-foreground">(Optional)</span>
                     </Label>
                     {referralCode && (
                       <span className="text-[11px] text-primary font-medium bg-primary/10 border border-primary/20 px-2 py-0.5 rounded-full">
@@ -630,12 +617,7 @@ export function SignupForm() {
                   </div>
                   <Input
                     id="referralCode"
-                    {...register('referralCode', {
-                      validate: (val) =>
-                        isMemberInvite ||
-                        Boolean((val || referralCode || '').trim()) ||
-                        'Referral code is required',
-                    })}
+                    {...register('referralCode')}
                     className="h-11 rounded-xl bg-background border border-border text-foreground placeholder:text-muted-foreground font-mono focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-0 uppercase"
                     placeholder="e.g. AG-XXXXXX, OMS-XXXXXX or F2-369-XXX"
                     disabled={isLoading}
@@ -644,7 +626,7 @@ export function SignupForm() {
                     <p className="text-destructive text-sm mt-1">{errors.referralCode.message}</p>
                   )}
                   <p className="text-xs text-muted-foreground">
-                    Enter a referral code from a Channel Partner, OMS Staff, or Employee Code.
+                    Optional: Enter a referral code from a Channel Partner, OMS Staff, or Employee Code.
                   </p>
                 </div>
               )}
