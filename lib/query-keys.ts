@@ -187,4 +187,15 @@ export const queryKeys = {
         month: (year?: number, month?: number) =>
             [...queryKeys.birthdays.all, 'list', { year, month }] as const,
     },
+
+    // Super Admin Hierarchy Tree
+    hierarchy: {
+        all: ['hierarchy'] as const,
+        roots: (filter: string, page: number, limit: number) =>
+            [...queryKeys.hierarchy.all, 'roots', { filter, page, limit }] as const,
+        children: (parentType: string, parentId: string) =>
+            [...queryKeys.hierarchy.all, 'children', { parentType, parentId }] as const,
+        search: (filter: string, query: string) =>
+            [...queryKeys.hierarchy.all, 'search', { filter, query }] as const,
+    },
 } as const

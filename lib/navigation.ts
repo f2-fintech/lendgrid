@@ -22,6 +22,7 @@ export const navigationPaths = {
     f2fintechEmployees: '/super-admin/f2fintech-employees',
     salesUsers: '/super-admin/sales-users',
     omsReferrals: '/super-admin/oms-referrals',
+    hierarchy: '/super-admin/hierarchy',
     deletionRequests: '/super-admin/deletion-requests',
     dataUploads: '/super-admin/data'
   },

@@ -22,6 +22,7 @@ import {
   ExternalLink,
   Database,
   Cake,
+  GitBranch,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter, usePathname } from "next/navigation";
@@ -113,6 +114,11 @@ const navigationConfig = {
           title: "Channel Manager",
           url: navigationPaths.superAdmin.salesUsers,
           icon: Users,
+        },
+        {
+          title: "Hierarchy Tree",
+          url: navigationPaths.superAdmin.hierarchy,
+          icon: GitBranch,
         },
         {
           title: "Deletion Requests",
