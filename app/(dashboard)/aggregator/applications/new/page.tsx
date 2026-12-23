@@ -1,8 +1,9 @@
 "use client";
 
-import { Suspense } from 'react';
+import { Suspense, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
+import { useLoanProviders } from '@/hooks/use-loan-providers';
 import { normalizeApiUrl } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Users } from 'lucide-react';
@@ -10,7 +11,21 @@ import MultiStepFormPage from '@/components/dashboard/aggregator/multi-step-appl
 
 function NewApplicationFormContent() {
     const { loading, role, user } = useAuth();
+    const { providers: apiProviders } = useLoanProviders(1, 100);
     const searchParams = useSearchParams();
+
+    const providerList = useMemo(() => {
+        const seen = new Set<string>(['let f2 fintech decide your lender']);
+        const list = ['Let F2 Fintech decide your lender'];
+        for (const p of apiProviders) {
+            const title = p.title?.trim();
+            if (title && !seen.has(title.toLowerCase())) {
+                seen.add(title.toLowerCase());
+                list.push(title);
+            }
+        }
+        return list;
+    }, [apiProviders]);
 
     const partnerId = searchParams.get('partnerId') || searchParams.get('aggregatorProfileId') || undefined;
     const companyId = searchParams.get('companyId') || undefined;
@@ -59,39 +74,7 @@ function NewApplicationFormContent() {
     return (
         <MultiStepFormPage
             apiBaseUrl={apiBaseUrl}
-            providers={[
-                'Let F2 Fintech decide your lender',
-                'ABFL',
-                'Axis',
-                'Bajaj Finance',
-                'Bajaj Market',
-                'Bank of Baroda',
-                'Bandhan Bank',
-                'BOI',
-                'Canara Bank',
-                'Cholamandalam',
-                'Credit Saison',
-                'Deutsche bank',
-                'Godrej',
-                'HDFC',
-                'HSBC Bank',
-                'ICICI',
-                'IDFC',
-                'Indusind',
-                'Incred',
-                'Kotak Bank',
-                'L&T',
-                'Lending Kart',
-                'Paysense',
-                'PNB',
-                'Poonawala',
-                'SBI',
-                'Shriram',
-                'SMFG',
-                'STANDARD Chartered Bank',
-                'Tata',
-                'YES Bank',
-            ]}
+            providers={providerList}
             guestCompanyId={companyId}
             aggregatorProfileId={partnerId}
             partnerName={partnerName}

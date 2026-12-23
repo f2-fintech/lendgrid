@@ -51,39 +51,6 @@ import { decodeJwt, getCookie, normalizeApiUrl } from '@/lib/utils';
 import { getCompanyId } from '@/lib/http-client';
 import { DOC_KEY_TO_DB_TYPE } from '@/components/dashboard/aggregator/multi-step-application-form/formConstants';
 
-const DEFAULT_PROVIDERS = [
-  'ABFL',
-  'Axis',
-  'Bajaj Finance',
-  'Bajaj Market',
-  'Bank of Baroda',
-  'Bandhan Bank',
-  'BOI',
-  'Canara Bank',
-  'Cholamandalam',
-  'Credit Saison',
-  'Deutsche bank',
-  'Godrej',
-  'HDFC',
-  'HSBC Bank',
-  'ICICI',
-  'IDFC',
-  'Indusind',
-  'Incred',
-  'Kotak Bank',
-  'L&T',
-  'Lending Kart',
-  'Paysense',
-  'PNB',
-  'Poonawala',
-  'SBI',
-  'Shriram',
-  'SMFG',
-  'STANDARD Chartered Bank',
-  'Tata',
-  'YES Bank'
-];
-
 const LOAN_TYPES = [
   { value: 'personal loan', label: 'Personal Loan' },
   { value: 'business loan', label: 'Business Loan' },
@@ -144,12 +111,9 @@ export function CloneApplicationDialog({
   } | null>(null);
   const [isCheckingDuplicate, setIsCheckingDuplicate] = useState<boolean>(false);
 
-  // Combine provider options from API with standard fallback (case-insensitive deduplication)
+  // Combine provider options from API with current application provider (case-insensitive deduplication)
   const allProviders = useMemo(() => {
     const map = new Map<string, string>();
-    DEFAULT_PROVIDERS.forEach(p => {
-      if (p && p.trim()) map.set(p.trim().toLowerCase(), p.trim());
-    });
     providerOptions.forEach(p => {
       if (p.value && p.value.trim()) map.set(p.value.trim().toLowerCase(), p.value.trim());
     });

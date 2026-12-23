@@ -36,40 +36,6 @@ import { ApplicableFor, RuleStatus, AggregatorType } from "@/lib/api-types";
 import { commissionsApi } from "@/lib/commission-api";
 import { dealLendersApi } from "@/lib/deal-lender-api";
 
-// Available lenders for commission mapping
-const AVAILABLE_LENDERS = [
-    'ABFL',
-    'Axis',
-    'Bajaj Finance',
-    'Bajaj Market',
-    'Bank of Baroda',
-    'Bandhan Bank',
-    'BOI',
-    'Canara Bank',
-    'Cholamandalam',
-    'Credit Saison',
-    'Deutsche bank',
-    'Godrej',
-    'HDFC',
-    'HSBC Bank',
-    'ICICI',
-    'IDFC',
-    'Indusind',
-    'Incred',
-    'Kotak Bank',
-    'L&T',
-    'Lending Kart',
-    'Paysense',
-    'PNB',
-    'Poonawala',
-    'SBI',
-    'Shriram',
-    'SMFG',
-    'STANDARD Chartered Bank',
-    'Tata',
-    'YES Bank',
-] as const;
-
 // Lender commission entry schema
 const lenderCommissionSchema = z.object({
     lenderName: z.string(),

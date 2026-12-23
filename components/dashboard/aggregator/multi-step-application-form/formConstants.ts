@@ -285,11 +285,7 @@ export const isDoctorLoan = (type: string): boolean => {
 
 export const isCaCsCmaLoan = (type: string): boolean => {
   const norm = String(type || "").toLowerCase().trim();
-  return (
-    norm === "ca_cs_cma" ||
-    norm.includes("ca_cs_cma") ||
-    norm === "professional loan"
-  );
+  return norm === "ca_cs_cma" || norm.includes("ca_cs_cma");
 };
 
 export function getFieldKeys(loanType: string, entityType: string, employmentType?: string): string[] {

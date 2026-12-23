@@ -60,9 +60,8 @@ const loanTypes = {
     unsecured: [
         { value: 'personal loan', label: 'Personal Loan' },
         { value: 'business loan', label: 'Business Loan' },
-        { value: 'doctor', label: 'Doctor (MBBS, BDS, BAMS, BHMS) Loan' },
+        { value: 'doctor', label: 'Doctor Loan' },
         { value: 'ca_cs_cma', label: 'CA/CS/CMA Loan' },
-        { value: 'professional loan', label: 'Professional Loan (Other)' },
         { value: 'education loan', label: 'Education Loan' },
         { value: 'just inquiry', label: 'Just Inquiry' },
     ],
@@ -181,7 +180,7 @@ export const Step0Form: React.FC<Step0FormProps> = ({ providers, onSubmit }) => 
                 pan = draft.pan || '';
                 customerId = localStorage.getItem('loanFormCustomerId') || '';
                 editingAppId = localStorage.getItem('editingApplicationId') || '';
-            } catch (e) {}
+            } catch (e) { }
         }
 
         const mobileOk = /^[0-9]{7,15}$/.test((contact || '').trim());
@@ -261,7 +260,6 @@ export const Step0Form: React.FC<Step0FormProps> = ({ providers, onSubmit }) => 
             'business loan',
             'doctor',
             'ca_cs_cma',
-            'professional loan',
             'education loan',
             'just inquiry',
         ];
@@ -338,7 +336,7 @@ export const Step0Form: React.FC<Step0FormProps> = ({ providers, onSubmit }) => 
             try {
                 const currentStored = JSON.parse(localStorage.getItem('loanFormData') || '{}');
                 localStorage.setItem('loanFormData', JSON.stringify({ ...currentStored, ...fullStep0Data }));
-            } catch (e) {}
+            } catch (e) { }
         }
         onSubmit();
     };

@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Loader2, Building2 } from 'lucide-react';
 
@@ -8,6 +8,7 @@ import { FormProvider } from '@/components/dashboard/aggregator/multi-step-appli
 import { MultiStepFormContent } from '@/components/dashboard/aggregator/multi-step-application-form/MultiStepForm';
 import { ThemeLogo } from '@/components/theme-logo';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { useLoanProviders } from '@/hooks/use-loan-providers';
 import { normalizeApiUrl } from '@/lib/utils';
 
 const GET_AGGREGATOR_BY_COMPANY_ID = `
@@ -28,17 +29,22 @@ interface AggregatorPublicInfo {
     isOmsEnabled: boolean;
 }
 
-const PROVIDERS = [
-    'Let F2 Fintech decide your lender',
-    'ABFL', 'Axis', 'Bajaj Finance', 'Bajaj Market', 'Bank of Baroda', 'Bandhan Bank',
-    'BOI', 'Canara Bank', 'Cholamandalam', 'Credit Saison', 'Deutsche bank',
-    'Godrej', 'HDFC', 'HSBC Bank', 'ICICI', 'IDFC', 'Indusind', 'Incred',
-    'Kotak Bank', 'L&T', 'Lending Kart', 'Paysense', 'PNB', 'Poonawala',
-    'SBI', 'Shriram', 'SMFG', 'STANDARD Chartered Bank', 'Tata', 'YES Bank',
-];
-
 function ApplyPageContent() {
     const searchParams = useSearchParams();
+    const { providers: apiProviders } = useLoanProviders(1, 100);
+
+    const providerList = useMemo(() => {
+        const seen = new Set<string>(['let f2 fintech decide your lender']);
+        const list = ['Let F2 Fintech decide your lender'];
+        for (const p of apiProviders) {
+            const title = p.title?.trim();
+            if (title && !seen.has(title.toLowerCase())) {
+                seen.add(title.toLowerCase());
+                list.push(title);
+            }
+        }
+        return list;
+    }, [apiProviders]);
     const companyIdStr = searchParams.get('company_id');
     const companyId = companyIdStr ? Number(companyIdStr) : NaN;
     const sourceParam = searchParams.get('source');
@@ -144,7 +150,7 @@ function ApplyPageContent() {
                 <FormProvider>
                     <MultiStepFormContent
                         apiBaseUrl={normalizeApiUrl(process.env.NEXT_PUBLIC_WEB_URL || '')}
-                        providers={PROVIDERS}
+                        providers={providerList}
                         onClose={() => (window.location.href = '/')}
                         onSuccess={() => (window.location.href = '/')}
                         guestCompanyId={String(aggregator.companyId)}
