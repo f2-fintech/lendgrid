@@ -43,6 +43,7 @@ type FilesState = Record<string, FilePreview>;
 type TextFieldsState = Record<string, string>;
 
 interface Step2FormProps {
+    apiBaseUrl?: string;
     onSubmit: (namedFiles: Record<string, File | null>, textFields: TextFieldsState) => Promise<void>;
     isLoading: boolean;
     onSkip?: () => void;
@@ -320,7 +321,7 @@ const PersonRows: React.FC<PersonRowsProps> = ({
 // Main Step2Form Component
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const Step2Form: React.FC<Step2FormProps> = ({ onSubmit, isLoading, onSkip, onBack }) => {
+export const Step2Form: React.FC<Step2FormProps> = ({ apiBaseUrl, onSubmit, isLoading, onSkip, onBack }) => {
     const { formData, nextStep, customerId } = useFormContext();
     const { toast } = useToast();
 
@@ -340,10 +341,12 @@ export const Step2Form: React.FC<Step2FormProps> = ({ onSubmit, isLoading, onSki
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [loanType, entityType, employmentType]);
 
-    // Auto-fetch existing customer documents if in edit mode (customerId present)
+    // Auto-fetch existing documents ONLY when editing/cloning an existing application (editingApplicationId present).
+    // Never fetch previous customer documents during a fresh application creation.
     useEffect(() => {
         const activeCustId = customerId || (typeof window !== 'undefined' ? localStorage.getItem('loanFormCustomerId') : null);
-        if (!activeCustId) return;
+        const editingAppId = typeof window !== 'undefined' ? localStorage.getItem('editingApplicationId') : null;
+        if (!activeCustId || !editingAppId) return;
 
         let cachedDocs: any = null;
         try {
@@ -365,19 +368,22 @@ export const Step2Form: React.FC<Step2FormProps> = ({ onSubmit, isLoading, onSki
                     ...(companyId ? { 'companyid': String(companyId) } : {}),
                     ...(token ? { 'Authorization': `Bearer ${token}` } : {})
                 };
-                const apiBase = normalizeApiUrl(process.env.NEXT_PUBLIC_WEB_URL || 'http://localhost:8080');
-                const res = await fetch(`${apiBase}/get-customer-documents/${activeCustId}`, { headers });
+                const apiBase = normalizeApiUrl(apiBaseUrl || process.env.NEXT_PUBLIC_WEB_URL || 'http://localhost:8080');
+                const res = await fetch(
+                    `${apiBase}/get-customer-documents/${activeCustId}?applicationId=${encodeURIComponent(editingAppId)}`,
+                    { headers }
+                );
                 if (res.ok) {
                     const json = await res.json();
                     const docs = json?.data || json;
                     if (Array.isArray(docs) && docs.length > 0) {
-                        const cacheToSave: Record<string, { url: string; name: string }> = {};
+                        const cacheToSave: Record<string, { url: string; name: string; type?: string }> = {};
                         fieldKeys.forEach((key) => {
                             const dbType = DOC_KEY_TO_DB_TYPE[key]?.toLowerCase() || key.toLowerCase();
                             const matched = docs.find((d: any) => (d.type || '').toLowerCase().trim() === dbType.trim());
                             if (matched && matched.document_url) {
                                 const fileName = matched.document_url.split('/').pop() || 'Uploaded Document';
-                                cacheToSave[key] = { url: matched.document_url, name: fileName };
+                                cacheToSave[key] = { url: matched.document_url, name: fileName, type: matched.type };
                             }
                         });
                         if (Object.keys(cacheToSave).length > 0) {
@@ -391,7 +397,7 @@ export const Step2Form: React.FC<Step2FormProps> = ({ onSubmit, isLoading, onSki
             }
         };
         fetchExistingDocs();
-    }, [customerId, loanType, entityType, employmentType]);
+    }, [customerId, apiBaseUrl, loanType, entityType, employmentType]);
 
     // ── Bank Statement Password ───────────────────────────────────────────────
     const [isPdfProtected, setIsPdfProtected] = useState<boolean>(() => {

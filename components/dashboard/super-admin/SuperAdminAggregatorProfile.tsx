@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react"
+import { useSearchParams } from "next/navigation"
 import { motion } from "framer-motion"
 import confetti from 'canvas-confetti';
 import {
@@ -583,6 +584,7 @@ function BusinessDetailsTab() {
                         <Label htmlFor="fixedCommissionPercent" className="text-foreground">Fixed Commission Rate (%)</Label>
                         <Input
                             id="fixedCommissionPercent"
+                            readOnly={aggregatorType === "CHANNEL_PARTNER"}
                             type="number"
                             step="0.01"
                             min="0"
@@ -594,6 +596,7 @@ function BusinessDetailsTab() {
                             className="bg-card border-border text-foreground max-w-xs"
                             placeholder="e.g. 1.5"
                         />
+                        {aggregatorType === "CHANNEL_PARTNER" && <p className="text-xs text-muted-foreground">Change the payout slab from the Aggregators list.</p>}
                         {errors.business?.fixedCommissionPercent && <p className="text-red-400 text-sm">{errors.business.fixedCommissionPercent.message}</p>}
                     </div>
 
@@ -990,7 +993,7 @@ function BankingKycDocumentsTab({ hasRegisteredBusiness = true }: { hasRegistere
     const kycApprovedAt = watch("bankAndKyc.kycApprovedAt")
 
     // Check if current user is super admin
-    const isSuperAdmin = user?.role === "SUPER_ADMIN"
+    const isSuperAdmin = user?.role?.toUpperCase() === "SUPER_ADMIN"
 
     return (
         <div className="space-y-6">
@@ -1029,7 +1032,7 @@ function BankingKycDocumentsTab({ hasRegisteredBusiness = true }: { hasRegistere
             </Card>
 
             {/* KYC STATUS */}
-            <Card className="bg-background/50 border-border">
+            <Card id="kyc-verification" className="scroll-mt-24 bg-background/50 border-border">
                 <CardHeader>
                     <CardTitle className="text-foreground flex items-center gap-2">
                         <FileCheck className="w-5 h-5" />
@@ -1069,6 +1072,7 @@ function BankingKycDocumentsTab({ hasRegisteredBusiness = true }: { hasRegistere
                                         <SelectItem value={KYCStatus.PENDING} className="text-foreground">PENDING</SelectItem>
                                         <SelectItem value={KYCStatus.UNDER_REVIEW} className="text-foreground">UNDER REVIEW</SelectItem>
                                         <SelectItem value={KYCStatus.APPROVED} className="text-foreground">APPROVED</SelectItem>
+                                        <SelectItem value={KYCStatus.RESUBMIT} className="text-foreground">RESUBMIT</SelectItem>
                                         <SelectItem value={KYCStatus.REJECTED} className="text-foreground">REJECTED</SelectItem>
                                     </SelectContent>
                                 </Select>
@@ -1214,8 +1218,19 @@ export function AggregatorProfilePage({ id }: { id: string }) {
     const updateAggHook = useUpdateAggregatorProfile()
     const { toast } = useToast()
 
-    const [activeTab, setActiveTab] = useState<"profile" | "business" | "banking">("profile")
-    const [visitedTabs, setVisitedTabs] = useState<Set<string>>(new Set(["profile"]))
+    const requestedTab = useSearchParams().get("tab")
+    const [activeTab, setActiveTab] = useState<"profile" | "business" | "banking">(
+        requestedTab === "banking" ? "banking" : "profile"
+    )
+    const [visitedTabs, setVisitedTabs] = useState<Set<string>>(() => new Set([activeTab]))
+
+    useEffect(() => {
+        if (requestedTab !== "banking" || aggLoading || !aggData) return
+        const frame = requestAnimationFrame(() => {
+            document.getElementById("kyc-verification")?.scrollIntoView({ block: "start" })
+        })
+        return () => cancelAnimationFrame(frame)
+    }, [requestedTab, aggLoading, aggData?._id])
     const [isSaving, setIsSaving] = useState(false)
     const [profileCompletePct, setProfileCompletePct] = useState<number>(100)
 
@@ -1278,7 +1293,7 @@ export function AggregatorProfilePage({ id }: { id: string }) {
                     accountNumber: aggData.accountNumber || "",
                     ifscCode: aggData.ifscCode || "",
                     bankName: aggData.bankName || "",
-                    kycStatus: (aggData as any).kycStatus?.toLowerCase() || "",
+                    kycStatus: aggData.kycStatus ?? KYCStatus.PENDING,
                     kycRejectionReason: (aggData as any).kycRejectionReason || "",
                     kycApprovedAt: (aggData as any).kycApprovedAt || "",
                     kycApprovedBy: (aggData as any).kycApprovedBy || "",
@@ -1449,7 +1464,7 @@ export function AggregatorProfilePage({ id }: { id: string }) {
                 aadhaarNumber: values.business?.aadhaarNumber || undefined,
                 cinNumber: values.business?.cinNumber || undefined,
                 tanNumber: values.business?.tanNumber || undefined,
-                fixedCommissionPercent: values.business?.fixedCommissionPercent,
+                fixedCommissionPercent: values.business?.aggregatorType === "CHANNEL_PARTNER" ? undefined : values.business?.fixedCommissionPercent,
                 lenderCommissions: values.business?.lenderCommissions?.length
                     ? values.business.lenderCommissions
                     : undefined,

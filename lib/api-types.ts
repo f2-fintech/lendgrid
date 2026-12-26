@@ -28,6 +28,7 @@ export interface CreateResponse<T> {
 export enum KYCStatus {
   PENDING = 'PENDING',
   UNDER_REVIEW = 'UNDER_REVIEW',
+  RESUBMIT = 'RESUBMIT',
   APPROVED = 'APPROVED',
   REJECTED = 'REJECTED',
 }
@@ -159,6 +160,7 @@ export type AggregatorProfile = {
   companyId?: number
   aggregatorType?: AggregatorType
   rank?: ApplicableFor
+  commissionRuleId?: string
   businessType?: BusinessType
   hasRegisteredBusiness?: boolean
   isOmsEnabled?: boolean

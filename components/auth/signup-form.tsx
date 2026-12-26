@@ -267,7 +267,7 @@ export function SignupForm() {
         companyName: resolvedCompanyName,
         hasRegisteredBusiness: isMemberInvite ? undefined : hasCompany,
         isOmsEnabled: true,
-        fixedCommissionPercent: 0.75,
+        fixedCommissionPercent: 1,
         referralCode: enteredReferralCode ? enteredReferralCode : undefined,
         captchaToken
       };

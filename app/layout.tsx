@@ -23,17 +23,9 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" suppressHydrationWarning className={`${GeistSans.className} ${GeistSans.variable} ${GeistMono.variable}`}>
       <head>
-        <style>
-          {`
-html {
-  font-family: ${GeistSans.style.fontFamily};
-  --font-sans: ${GeistSans.variable};
-  --font-mono: ${GeistMono.variable};
-}
-        `}
-        </style>
+        <style>{'html { --font-sans: var(--font-geist-sans); --font-mono: var(--font-geist-mono); }'}</style>
       </head>
 
       <body>

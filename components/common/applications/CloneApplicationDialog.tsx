@@ -394,10 +394,13 @@ export function CloneApplicationDialog({
 
       // ── CASE B: DIFFERENT PROVIDER -> CREATE NEW CLONED APPLICATION ──────────
       const randomAppNumber = Math.floor(10000000 + Math.random() * 90000000).toString();
+      const sourceAppId = application.applicationId || application.customer_application_id || application.id;
 
       const payload = {
         customerId: application.customerId,
         customer_id: application.customerId,
+        sourceApplicationId: sourceAppId ? Number(sourceAppId) : undefined,
+        excludeApplicationId: sourceAppId ? Number(sourceAppId) : undefined,
         application_no: randomAppNumber,
         amount: numAmount,
         tenure: Number(tenure) || 5,
@@ -476,6 +479,18 @@ export function CloneApplicationDialog({
               ...(companyId ? { company_id: Number(companyId) } : {})
             })
           }).catch(err => console.error('Loan tracking creation note:', err));
+
+          if (sourceAppId && Number(sourceAppId) !== Number(createdAppId)) {
+            await fetch(`${f2ServerUrl}/clone-application-documents`, {
+              method: 'POST',
+              headers: commonHeaders,
+              body: JSON.stringify({
+                sourceApplicationId: Number(sourceAppId),
+                targetApplicationId: Number(createdAppId),
+                ...(companyId ? { company_id: Number(companyId) } : {})
+              })
+            }).catch(err => console.error('Clone application documents note:', err));
+          }
         }
         success = true;
       }
@@ -573,6 +588,16 @@ export function CloneApplicationDialog({
         current_address: application.customerLocation || '',
       };
 
+      // Clear any stale document cache from earlier sessions before loading this application's docs
+      localStorage.removeItem('step2UploadedDocs');
+      localStorage.removeItem('step3UploadedDocs');
+      localStorage.removeItem('step2BankingPassword');
+      localStorage.removeItem('step2IsPdfProtected');
+
+      const appId = String(application.applicationId || application.customer_application_id || application.id || '');
+      const appNum = String(application.applicationNumber || application.application_no || '');
+      const origProv = String(application.applicationProvider || application.provider || currentProvider || '');
+
       const targetCustomerId = application.customerId;
       if (targetCustomerId) {
         try {
@@ -585,10 +610,14 @@ export function CloneApplicationDialog({
             ...(token ? { 'Authorization': `Bearer ${token}` } : {})
           };
 
+          const docsUrl = appId
+            ? `${apiBaseUrl}/get-customer-documents/${targetCustomerId}?applicationId=${encodeURIComponent(appId)}`
+            : `${apiBaseUrl}/get-customer-documents/${targetCustomerId}`;
+
           const [infoRes, custRes, docsRes] = await Promise.allSettled([
             fetch(`${apiBaseUrl}/customer-info/${targetCustomerId}`, { headers }),
             fetch(`${apiBaseUrl}/get-customer/${targetCustomerId}`, { headers }),
-            fetch(`${apiBaseUrl}/get-customer-documents/${targetCustomerId}`, { headers })
+            fetch(docsUrl, { headers })
           ]);
 
           if (infoRes.status === 'fulfilled' && infoRes.value.ok) {
@@ -655,7 +684,7 @@ export function CloneApplicationDialog({
                   step3Cache.passportSizePhoto = { url, name };
                 } else if (type === 'salary slip' || type === 'salary_slip') {
                   step3Cache.salarySlip = { url, name };
-                } else if (type === 'form 26as' || type === 'form26as') {
+                } else if (type === 'form 26 as' || type === 'form 26as' || type === 'form26as') {
                   step3Cache.form26as = { url, name };
                 } else if (type === 'current address proof' || type === 'address proof' || type === 'electricity bill') {
                   if (!step3Cache.currentAddressProof) step3Cache.currentAddressProof = { url, name };
@@ -696,10 +725,6 @@ export function CloneApplicationDialog({
       localStorage.setItem('startAtStep0', 'true');
 
       // Set editing application markers in localStorage
-      const appId = String(application.applicationId || application.customer_application_id || application.id || '');
-      const appNum = String(application.applicationNumber || application.application_no || '');
-      const origProv = String(application.applicationProvider || application.provider || currentProvider || '');
-
       localStorage.setItem('editingApplicationId', appId);
       localStorage.setItem('editingApplicationNumber', appNum);
       localStorage.setItem('originalProvider', origProv);
