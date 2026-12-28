@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Link from 'next/link'
+import { useQueryClient } from '@tanstack/react-query'
+import { queryKeys } from '@/lib/query-keys'
 import { motion } from 'framer-motion'
 import {
   Users,
@@ -27,6 +29,7 @@ import {
   Share2,
   Filter,
   Check,
+  ExternalLink,
   ChevronsUpDown
 } from 'lucide-react'
 
@@ -50,6 +53,11 @@ import {
   CommandSeparator,
 } from "@/components/ui/command"
 
+import { useAuth } from '@/lib/auth'
+import { useCommissionRules } from '@/hooks/use-commissions'
+import { AggregatorType, RuleStatus } from '@/lib/api-types'
+import { AggregatorTableScroll } from './AggregatorTableScroll'
+import { PayoutSlabCell } from './PayoutSlabCell'
 import { AddAggregatorDialog } from './dialogs/AddAggregatorDialog'
 import { AddTeamMemberDialog } from './dialogs/AddTeamMemberDialog'
 import { AssignReferralSourceDialog } from './dialogs/AssignReferralSourceDialog'
@@ -58,24 +66,37 @@ import { useAllOmsReferrals } from '@/hooks/use-oms-referrals'
 import { useUpdateUser } from '@/hooks/use-users'
 import { AggregatorProfile } from '@/lib'
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
-import { useApplicationCount } from '@/hooks/use-applications-rest'
+import { useAdminApplicationOptions } from '@/hooks/use-admin-applications'
+import { navigationPaths } from '@/lib/navigation'
 
-const ApplicationCountCell = ({ companyId }: { companyId?: number }) => {
-  const { count, isLoading } = useApplicationCount(companyId, 'super_admin')
+const joinDateFormat = new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
-  if (isLoading) return <p className="text-muted-foreground animate-pulse text-xs">Loading...</p>
-
+function ApplicationCountCell({ companyId, companyName, options }: {
+  companyId?: number
+  companyName: string
+  options: ReturnType<typeof useAdminApplicationOptions>
+}) {
+  const valid = !!companyId && Number.isSafeInteger(companyId) && companyId > 0
+  const { data, error } = options
+  if (!valid) return <span className="text-muted-foreground">—</span>
+  const count = data?.companies.find(company => Number(company.id) === companyId)?.submitted ?? 0
   return (
-    <div className="text-foreground">
-      <p>{count} submitted</p>
-      {/* <p className="text-sm text-muted-foreground">0 approved</p> */}
-    </div>
+    <Link
+      href={navigationPaths.superAdmin.applications + '?companyId=' + companyId + '&period=all'}
+      target="_blank" rel="noopener noreferrer" prefetch={false}
+      aria-label={`Open applications for ${companyName} in a new tab`}
+      className="inline-flex items-center gap-1 rounded text-sm font-medium text-primary hover:underline focus-visible:ring-2 focus-visible:ring-primary"
+    >
+      <span>{data ? `${count} submitted` : error ? 'View applications' : 'Loading…'}</span>
+      <ExternalLink aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+    </Link>
   )
 }
 
 export function SuperAdminAggregators() {
   const [searchTerm, setSearchTerm] = useState('')
-  const [filterStatus, setFilterStatus] = useState('')
+  const [filterStatus, setFilterStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE')
+  const queryClient = useQueryClient()
   const [filterSourcing, setFilterSourcing] = useState<string>('ALL')
   const [isSourceOpen, setIsSourceOpen] = useState(false)
   const [selectedAggregator, setSelectedAggregator] = useState<AggregatorProfile | null>(null)
@@ -98,6 +119,17 @@ export function SuperAdminAggregators() {
   const tableTopRef = useRef<HTMLDivElement | null>(null)
   const { mutate: updateUserStatus } = useUpdateUser()
   const updateAggHook = useUpdateAggregatorProfile()
+  const { role } = useAuth()
+  const applicationOptions = useAdminApplicationOptions(role === 'super_admin')
+  const canEditSlabs = role === 'super_admin'
+  const { data: payoutRules, isLoading: loadingSlabs } = useCommissionRules({
+    limit: 100,
+    filters: { status: RuleStatus.ACTIVE, aggregatorType: AggregatorType.CHANNEL_PARTNER, productType: 'Payout Slab' },
+    enabled: canEditSlabs,
+  })
+  const slabs = useMemo(() => (payoutRules?.data ?? [])
+    .filter(rule => rule.productType === 'Payout Slab')
+    .sort((a, b) => a.commissionRate - b.commissionRate), [payoutRules])
   const { toast } = useToast()
 
   // Load OMS referrals list for sourcing filter
@@ -200,22 +232,22 @@ export function SuperAdminAggregators() {
     }
   }, [data, isSourcingFilterActive, filterSourcing, page, pageSize])
 
-  const activeCount = data?.activeCount ?? 0
-  const inactiveCount = data?.inactiveCount ?? 0
+  const activeCount = allData?.activeCount ?? 0
+  const inactiveCount = allData?.inactiveCount ?? 0
   const isInactiveView = filterStatus === 'INACTIVE'
 
   // Metrics use the server-provided total counts, not the current page slice
   const metrics = useMemo(() => {
     return {
-      totalAggregators: total,
+      totalAggregators: activeCount + inactiveCount,
       activeAggregators: activeCount,
       inactiveAggregators: inactiveCount,
     }
-  }, [total, activeCount, inactiveCount])
+  }, [activeCount, inactiveCount])
 
   useEffect(() => {
     setPage(1)
-  }, [filterStatus, filterSourcing])
+  }, [filterSourcing])
 
   useEffect(() => {
     if (selectedAggregator) {
@@ -247,6 +279,7 @@ export function SuperAdminAggregators() {
     if (!status) return 'bg-muted/20 text-muted-foreground'
     switch (status) {
       case 'PENDING': return 'bg-yellow-500/20 text-yellow-400'
+      case 'RESUBMIT':
       case 'UNDER_REVIEW': return 'bg-orange-500/20 text-orange-400'
       case 'APPROVED': return 'bg-green-500/20 text-green-400'
       case 'REJECTED': return 'bg-red-500/20 text-red-400'
@@ -282,7 +315,7 @@ export function SuperAdminAggregators() {
             title: 'Success',
             description: 'Aggregator approved successfully.',
           })
-          refetch()
+          queryClient.invalidateQueries({ queryKey: queryKeys.aggregators.all })
         },
         onError: (error: Error) => {
           toast({
@@ -305,7 +338,7 @@ export function SuperAdminAggregators() {
             title: 'Success',
             description: 'Aggregator restored successfully.',
           })
-          refetch()
+          queryClient.invalidateQueries({ queryKey: queryKeys.aggregators.all })
         },
         onError: (error: Error) => {
           toast({
@@ -328,7 +361,7 @@ export function SuperAdminAggregators() {
             title: 'Success',
             description: 'Aggregator deleted successfully.',
           })
-          refetch()
+          queryClient.invalidateQueries({ queryKey: queryKeys.aggregators.all })
         },
         onError: (error: Error) => {
           toast({
@@ -416,7 +449,10 @@ export function SuperAdminAggregators() {
                 ? 'bg-green-500 hover:bg-green-600 text-foreground'
                 : 'bg-red-500 hover:bg-red-600 text-foreground'
             }
-            onClick={() => setFilterStatus(isInactiveView ? '' : 'INACTIVE')}
+            onClick={() => {
+              setPage(1)
+              setFilterStatus(isInactiveView ? 'ACTIVE' : 'INACTIVE')
+            }}
           >
             {isInactiveView ? (
               <>
@@ -446,7 +482,7 @@ export function SuperAdminAggregators() {
       {/* Metrics Cards */}
       {!isInactiveView && (
         <>
-          {!isTableLoading && !aggregators.length ? (
+          {isTableLoading ? (
             <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
               <CardSkeleton headerLines={2} bodyHeight={20} />
               <CardSkeleton headerLines={2} bodyHeight={20} />
@@ -657,17 +693,19 @@ export function SuperAdminAggregators() {
           </CardHeader>
           <CardContent>
             <div ref={tableTopRef} />
-            <div className="overflow-x-auto pb-4">
+            <div>
               {isTableLoading ? (
-                <TableSkeleton columns={9} rows={pageSize} />
+                <TableSkeleton columns={11} rows={pageSize} />
               ) : (
-                <div className="min-w-[1100px]">
-                  <div className="grid grid-cols-9 gap-2 py-4 px-4 bg-muted/50 rounded-t-lg font-medium text-muted-foreground text-sm">
+                <AggregatorTableScroll key={JSON.stringify([page, pageSize, debouncedSearch, filterSourcing, filterStatus])}>
+                  <div className="grid grid-cols-[minmax(170px,1.6fr)_132px_minmax(110px,1fr)_90px_94px_125px_124px_96px_94px_60px_136px] gap-2 py-4 px-4 bg-muted/50 rounded-t-lg font-medium text-muted-foreground text-sm">
                     <div>Aggregator</div>
                     <div>Type</div>
                     <div>Sourced By</div>
                     <div>Total Applications</div>
                     <div>Total Commission</div>
+                    <div>Payout Slab</div>
+                    <div>KYC Status</div>
                     <div>Join Date</div>
                     <div>Account Status</div>
                     <div>OMS Status</div>
@@ -680,9 +718,9 @@ export function SuperAdminAggregators() {
                         initial={{ opacity: 0, y: 10 }}
                         animate={{ opacity: 1, y: 0 }}
                         transition={{ duration: 0.3, delay: index * 0.05 }}
-                        className="grid grid-cols-9 gap-2 py-4 px-4 bg-card/30 hover:bg-card/50 rounded border-b border-border items-center"
+                        className="grid grid-cols-[minmax(170px,1.6fr)_132px_minmax(110px,1fr)_90px_94px_125px_124px_96px_94px_60px_136px] gap-2 py-4 px-4 bg-card/30 hover:bg-card/50 rounded border-b border-border items-center"
                       >
-                        <div className="flex flex-col">
+                        <div className="flex min-w-0 flex-col">
                           <p className="text-foreground font-medium truncate max-w-[200px]" title={aggregator.companyName}>
                             {aggregator.companyName}
                           </p>
@@ -784,12 +822,22 @@ export function SuperAdminAggregators() {
                             </Tooltip>
                           )}
                         </div>
-                        <ApplicationCountCell companyId={aggregator.companyId} />
+                        <ApplicationCountCell companyId={aggregator.companyId} companyName={aggregator.companyName} options={applicationOptions} />
                         <div className="text-foreground">
                           {(aggregator.totalCommissionEarned || 0) > 0 ? formatCurrency(aggregator.totalCommissionEarned || 0) : '₹0'}
                         </div>
-                        <div className="text-foreground">
-                          {aggregator.createdAt ? new Date(aggregator.createdAt).toLocaleDateString() : '-'}
+                        <PayoutSlabCell partner={aggregator} slabs={slabs} loading={loadingSlabs} editable={canEditSlabs} />
+                        <Link
+                          href={`/super-admin/aggregators/profile/${aggregator._id}?tab=banking#kyc-verification`}
+                          aria-label={`Review KYC for ${aggregator.companyName}: ${aggregator.kycStatus ?? 'PENDING'}`}
+                          className="w-fit rounded-full hover:underline focus-visible:ring-2 focus-visible:ring-blue-500"
+                        >
+                          <Badge className={`${getKycStatusColor(aggregator.kycStatus ?? 'PENDING')} whitespace-nowrap px-2 py-1 text-[11px] hover:brightness-110`}>
+                            {(aggregator.kycStatus ?? 'PENDING').replace(/_/g, ' ')}
+                          </Badge>
+                        </Link>
+                        <div className="whitespace-nowrap text-sm tabular-nums text-foreground">
+                          {aggregator.createdAt ? joinDateFormat.format(new Date(aggregator.createdAt)) : '-'}
                         </div>
                         <div>
                           <Badge className={getStatusColor(aggregator.user?.status)}>
@@ -829,7 +877,7 @@ export function SuperAdminAggregators() {
                             </Tooltip>
                           ) : (
                             <Tooltip>
-                              <TooltipTrigger>
+                              <TooltipTrigger asChild>
                                 <button
                                   onClick={() => {
                                     setSelectedAggregator(aggregator)
@@ -851,7 +899,7 @@ export function SuperAdminAggregators() {
                             {aggregator.user?.status === 'INACTIVE' ? (
                               // Restore button for deleted aggregators
                               <Tooltip>
-                                <TooltipTrigger>
+                                <TooltipTrigger asChild>
                                   <Button
                                     variant="ghost"
                                     size="sm"
@@ -869,7 +917,7 @@ export function SuperAdminAggregators() {
                               // Normal actions for active aggregators
                               <>
                                 <Tooltip>
-                                  <TooltipTrigger>
+                                  <TooltipTrigger asChild>
                                     <Button
                                       variant="ghost"
                                       size="sm"
@@ -888,7 +936,7 @@ export function SuperAdminAggregators() {
                                 </Tooltip>
 
                                 <Tooltip>
-                                  <TooltipTrigger>
+                                  <TooltipTrigger asChild>
                                     <Button
                                       variant="ghost"
                                       size="sm"
@@ -906,7 +954,7 @@ export function SuperAdminAggregators() {
                                 </Tooltip>
 
                                 <Tooltip>
-                                  <TooltipTrigger>
+                                  <TooltipTrigger asChild>
                                     <Button
                                       variant="ghost"
                                       size="sm"
@@ -927,7 +975,7 @@ export function SuperAdminAggregators() {
                       </motion.div>
                     ))}
                   </div>
-                </div>
+                </AggregatorTableScroll>
               )}
             </div>
 
@@ -1344,7 +1392,7 @@ export function SuperAdminAggregators() {
                       <p className="text-xs text-muted-foreground">Join Date</p>
                       <p className="text-foreground font-semibold">
                         {selectedAggregator?.user?.createdAt
-                          ? new Date(selectedAggregator.user.createdAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })
+                          ? joinDateFormat.format(new Date(selectedAggregator.user.createdAt))
                           : 'N/A'}
                       </p>
                     </div>

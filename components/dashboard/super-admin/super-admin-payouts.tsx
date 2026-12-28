@@ -27,6 +27,7 @@ import {
   useCommissionGroupSummaries,
   useUpdateCommissionStatus,
 } from '@/hooks/use-commissions'
+import { useAdminTicketCommissions } from '@/hooks/use-admin-applications'
 import { useToast } from '@/hooks/use-toast'
 import {
   CommissionGroupSummary,
@@ -103,10 +104,13 @@ function AggregatorTransactionsPanel({
     enabled: isOpen,
   })
 
+  const transactions = data?.data ?? []
+  const rates = useAdminTicketCommissions(isOpen ? transactions.map(payout => payout.ticketId) : [])
+
   if (isLoading) {
     return (
       <div className="p-4">
-        <TableSkeleton columns={8} rows={Math.min(group.transactionCount || 5, 5)} />
+        <TableSkeleton columns={10} rows={Math.min(group.transactionCount || 5, 5)} />
       </div>
     )
   }
@@ -134,13 +138,20 @@ function AggregatorTransactionsPanel({
     )
   }
 
-  const transactions = data?.data ?? []
   const total = data?.total ?? 0
 
   return (
     <div>
+      {rates.error && (
+        <div role="alert" className="flex items-center gap-3 px-4 py-2 text-sm text-destructive">
+          Could not load F2Fintech ticket percentages.
+          <Button variant="outline" size="sm" onClick={() => rates.mutate()} disabled={rates.isValidating}>
+            Retry
+          </Button>
+        </div>
+      )}
       <div className="overflow-x-auto professional-table rounded-none border-0 shadow-none w-full">
-        <Table className="min-w-[1000px]">
+        <Table className="min-w-[1120px]">
           <TableHeader>
             <TableRow>
               <TableHead>Ticket ID</TableHead>
@@ -148,7 +159,8 @@ function AggregatorTransactionsPanel({
               <TableHead>Product Type</TableHead>
               <TableHead>Amount</TableHead>
               <TableHead>Cashback</TableHead>
-              <TableHead>Commission</TableHead>
+              <TableHead className="whitespace-nowrap">Admin Commission %</TableHead>
+              <TableHead className="whitespace-nowrap">Net Commission</TableHead>
               <TableHead>Status</TableHead>
               <TableHead>UTR / Date</TableHead>
               <TableHead>Actions</TableHead>
@@ -158,6 +170,8 @@ function AggregatorTransactionsPanel({
             {transactions.map((payout, index) => {
               const statusConfig = getStatusConfig(payout.status)
               const StatusIcon = statusConfig.icon
+              const ticketRate = rates.data?.[payout.ticketId]
+              const rateDiffers = payout.commissionType === 'PERCENTAGE' && ticketRate !== payout.commissionRate
 
               return (
                 <motion.tr
@@ -186,6 +200,26 @@ function AggregatorTransactionsPanel({
                   </TableCell>
                   <TableCell>
                     {formatCurrency(payout.cashbackAmount ?? 0)}
+                  </TableCell>
+                  <TableCell>
+                    {rates.isLoading ? (
+                      <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" aria-label="Loading ticket rate" />
+                    ) : rates.error || ticketRate == null ? (
+                      <span className="text-muted-foreground" aria-label="Ticket rate unavailable">&mdash;</span>
+                    ) : (
+                      <Badge
+                        variant="outline"
+                        className="gap-1.5 whitespace-nowrap border-primary/30 bg-primary/10 text-sm tabular-nums text-primary"
+                        title={rateDiffers
+                          ? `F2Fintech ticket: ${ticketRate}%. Payout calculated at ${payout.commissionRate}%.`
+                          : 'Fixed commission on the F2Fintech ticket'}
+                      >
+                        {ticketRate}%
+                        {rateDiffers && (
+                          <AlertTriangle className="h-3.5 w-3.5 text-amber-500" aria-label={`Payout calculated at ${payout.commissionRate}%`} />
+                        )}
+                      </Badge>
+                    )}
                   </TableCell>
                   <TableCell className="font-semibold">
                     {formatCurrency(payout.finalCommission)}
@@ -1079,7 +1113,7 @@ export function SuperAdminPayouts() {
                   </div>
 
                   <div className="bg-background/50 rounded-lg p-4 border border-border/50">
-                    <p className="text-xs text-muted-foreground mb-2">Commission Rate</p>
+                    <p className="text-xs text-muted-foreground mb-2">Rate Used for Payout</p>
                     <p className="text-xl font-bold text-yellow-400">
                       {selectedPayout.commissionType === 'PERCENTAGE'
                         ? `${selectedPayout.commissionRate}%`

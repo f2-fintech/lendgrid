@@ -182,10 +182,14 @@ export function AddAggregatorDialog({
                 }
             })
             .then(res => {
-                const rules = res.data || [];
+                const rules = isChannelPartner
+                    ? res.data.filter(rule => rule.productType === "Payout Slab")
+                        .sort((a, b) => a.commissionRate - b.commissionRate)
+                    : res.data || [];
                 setActiveRules(rules);
                 if (rules.length > 0) {
-                    setValue("commissionRuleId", rules[0].id || "");
+                    const initial = isChannelPartner ? rules.find(rule => rule.commissionRate === 1) : rules[0];
+                    setValue("commissionRuleId", initial?.id || "");
                 } else {
                     setValue("commissionRuleId", "");
                 }
@@ -226,7 +230,7 @@ export function AddAggregatorDialog({
                 hasRegisteredBusiness: hasCompany,
                 aggregatorType: data.aggregatorType,
                 isOmsEnabled: true,
-                rank: matchedRule ? matchedRule.applicableFor : undefined,
+                rank: isChannelPartner ? ApplicableFor.GOLD_AGGREGATORS : matchedRule?.applicableFor,
                 commissionRuleId: data.commissionRuleId || undefined,
                 referralCode: data.referralCode.trim().toUpperCase(),
             };
@@ -616,7 +620,7 @@ export function AddAggregatorDialog({
                             {/* Commission Rule Select */}
                             <div>
                                 <Label htmlFor="commissionRuleId" className="text-sm font-medium">
-                                    Commission Rule <span className="text-red-400">*</span>
+                                    {isChannelPartner ? "Payout Slab" : "Commission Rule"} <span className="text-red-400">*</span>
                                 </Label>
                                 <Controller
                                     control={control}
@@ -631,7 +635,7 @@ export function AddAggregatorDialog({
                                                     const ruleId = rule.id;
                                                     return (
                                                         <SelectItem key={ruleId} value={ruleId} className="cursor-pointer">
-                                                            {rule.ruleName} ({rule.applicableFor.replace('_AGGREGATORS', '').replace('_', ' ')})
+                                                            {rule.ruleName} ({rule.commissionRate}%)
                                                         </SelectItem>
                                                     );
                                                 })}

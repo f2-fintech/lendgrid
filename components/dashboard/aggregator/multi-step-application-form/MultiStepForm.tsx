@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { X, Check, Ban } from 'lucide-react';
+import { X, Check, Ban, RotateCcw, UserCheck } from 'lucide-react';
 
 import {
     Dialog,
@@ -78,6 +78,11 @@ export const MultiStepFormContent: React.FC<{
     const [skippedSteps, setSkippedSteps] = useState<number[]>([])
     const [showStep0, setShowStep0] = useState(true);
     const [isHydrated, setIsHydrated] = useState(false);
+    const [formResetKey, setFormResetKey] = useState(0);
+    const [existingCustomerBanner, setExistingCustomerBanner] = useState<{
+        id: string;
+        name: string;
+    } | null>(null);
 
     // Scroll to top on step change
     useEffect(() => {
@@ -242,7 +247,9 @@ export const MultiStepFormContent: React.FC<{
     };
 
     // API call to register customer
-    const registerCustomer = async (customerData: any) => {
+    const registerCustomer = async (
+        customerData: any,
+    ): Promise<{ id: string; isExisting: boolean; name?: string }> => {
         const response = await fetch(`${activeBaseUrl}/create-customer`, {
             method: 'POST',
             headers: commonHeaders,
@@ -256,7 +263,11 @@ export const MultiStepFormContent: React.FC<{
 
         const result = await response.json();
         console.log('REGISTER CUSTOMER RESULT:', result);
-        return result.data.id;
+        return {
+            id: String(result.data.id),
+            isExisting: Boolean(result?.data?.isExisting),
+            name: result?.data?.name,
+        };
     };
 
     // API call to update customer table (name, email, contact, dob, etc.)
@@ -494,7 +505,17 @@ export const MultiStepFormContent: React.FC<{
         setShowStep0(true);
         setCompletedSteps([]);
         setSkippedSteps([]);
+        setExistingCustomerBanner(null);
+        setFormResetKey((k) => k + 1);
     }, [resetForm]);
+
+    const handleClearCreateForm = useCallback(() => {
+        handleStartFresh();
+        toast({
+            title: 'Form Cleared',
+            description: 'All application fields have been reset for a fresh entry.',
+        });
+    }, [handleStartFresh, toast]);
 
     // Step 1 Submit Handler
     // ─────────────────────────────────────────────────────────────────────────
@@ -529,6 +550,8 @@ export const MultiStepFormContent: React.FC<{
             // Register customer or use existing
             let newCustomerId: string = existingCustomerId || customerId || '';
             let customerInfoExists = false;
+            let matchedExistingCustomer = false;
+            let matchedCustomerName = fullName;
 
             if (newCustomerId) {
                 // Update customer table with new name, email, contact, dob
@@ -541,7 +564,7 @@ export const MultiStepFormContent: React.FC<{
                 });
 
                 try {
-                    const infoRes = await fetch(`${apiBaseUrl}/customer-info/${newCustomerId}`, {
+                    const infoRes = await fetch(`${activeBaseUrl}/customer-info/${newCustomerId}`, {
                         headers: commonHeaders,
                     });
                     if (infoRes.ok) {
@@ -556,12 +579,23 @@ export const MultiStepFormContent: React.FC<{
             }
 
             if (!newCustomerId) {
-                newCustomerId = await registerCustomer(customerData);
+                const regResult = await registerCustomer(customerData);
+                newCustomerId = regResult.id;
+                matchedExistingCustomer = regResult.isExisting;
+                matchedCustomerName = regResult.name || fullName;
                 setCustomerId(newCustomerId);
+                if (regResult.isExisting) {
+                    setExistingCustomerBanner({
+                        id: newCustomerId,
+                        name: matchedCustomerName,
+                    });
+                } else {
+                    setExistingCustomerBanner(null);
+                }
 
                 // For returning customers, check if customer_info already exists in DB
                 try {
-                    const infoRes = await fetch(`${apiBaseUrl}/customer-info/${newCustomerId}`, {
+                    const infoRes = await fetch(`${activeBaseUrl}/customer-info/${newCustomerId}`, {
                         headers: commonHeaders,
                     });
                     if (infoRes.ok) {
@@ -572,6 +606,17 @@ export const MultiStepFormContent: React.FC<{
                     }
                 } catch {
                     customerInfoExists = false;
+                }
+            }
+
+            // In fresh application creation (not editing/cloning), ensure no stale document cache
+            // from an earlier customer/session leaks into Step 2 or Step 3.
+            if (typeof window !== 'undefined' && !localStorage.getItem('editingApplicationId')) {
+                if (!existingCustomerId || String(existingCustomerId) !== String(newCustomerId)) {
+                    localStorage.removeItem('step2UploadedDocs');
+                    localStorage.removeItem('step3UploadedDocs');
+                    localStorage.removeItem('step2BankingPassword');
+                    localStorage.removeItem('step2IsPdfProtected');
                 }
             }
 
@@ -607,8 +652,10 @@ export const MultiStepFormContent: React.FC<{
             );
 
             toast({
-                title: 'Success',
-                description: 'Basic details submitted successfully',
+                title: matchedExistingCustomer ? 'Existing Customer Found' : 'Success',
+                description: matchedExistingCustomer
+                    ? `Customer profile (${matchedCustomerName}, ID #${newCustomerId}) already exists and has been linked. Please upload fresh documents for this application.`
+                    : 'Basic details submitted successfully',
             });
         } catch (error: any) {
             toast({
@@ -622,10 +669,23 @@ export const MultiStepFormContent: React.FC<{
         }
     };
 
+    const isInPlaceEditMode = useCallback(() => {
+        if (typeof window === 'undefined') return false;
+        const editingAppId = localStorage.getItem('editingApplicationId');
+        const originalProvider = localStorage.getItem('originalProvider');
+        if (!editingAppId || !originalProvider) return false;
+        const activeProviders: string[] =
+            formData.providers && formData.providers.length > 0 ? formData.providers : [];
+        return (
+            activeProviders.length === 1 &&
+            activeProviders[0].trim().toLowerCase() === originalProvider.trim().toLowerCase()
+        );
+    }, [formData.providers]);
+
     // Step 2 Submit Handler (Loan-Specific Document Upload)
-    // Named files are uploaded to S3 with their correct document-type strings.
-    // Text fields (e.g. banking password, person details) are persisted into
-    // pendingApplicationData in localStorage for use at final submission.
+    // Uploads files to S3 immediately for fast UX.
+    // In-place edit mode links directly to editingApplicationId;
+    // fresh create / clone defers create-document to Step 4 so every doc gets the new applicationId.
     const handleStep2Submit = async (
         namedFiles: Record<string, File | null>,
         textFields: Record<string, string>
@@ -634,8 +694,12 @@ export const MultiStepFormContent: React.FC<{
 
         setIsLoading(true);
         try {
-            // Upload each named file with a descriptive type string
-            const newlyUploaded: Record<string, { url: string; name: string }> = {};
+            const editingAppId =
+                typeof window !== 'undefined' ? localStorage.getItem('editingApplicationId') : null;
+            const linkImmediately = isInPlaceEditMode() && Boolean(editingAppId);
+            const cleanPassword = textFields.bankingPassword?.trim();
+
+            const newlyUploaded: Record<string, { url: string; name: string; type?: string }> = {};
             for (const [fieldKey, file] of Object.entries(namedFiles)) {
                 if (!file) continue;
 
@@ -645,17 +709,18 @@ export const MultiStepFormContent: React.FC<{
 
                 const url = await uploadToS3(file, file.name);
 
-                const cleanPassword = textFields.bankingPassword?.trim();
+                if (linkImmediately && editingAppId) {
+                    await createDocument({
+                        customer_id: customerId,
+                        customer_application_id: Number(editingAppId),
+                        document_url: url,
+                        type: docType,
+                        ...(resolvedCompanyId ? { company_id: Number(resolvedCompanyId) } : {}),
+                        ...(cleanPassword ? { pdf_password: cleanPassword } : {}),
+                    });
+                }
 
-                await createDocument({
-                    customer_id: customerId,
-                    document_url: url,
-                    type: docType,
-                    ...(resolvedCompanyId ? { company_id: Number(resolvedCompanyId) } : {}),
-                    ...(cleanPassword ? { pdf_password: cleanPassword } : {}),
-                });
-
-                newlyUploaded[fieldKey] = { url, name: file.name };
+                newlyUploaded[fieldKey] = { url, name: file.name, type: docType };
             }
 
             if (Object.keys(newlyUploaded).length > 0) {
@@ -722,6 +787,10 @@ export const MultiStepFormContent: React.FC<{
 
         setIsLoading(true);
         try {
+            const editingAppId =
+                typeof window !== 'undefined' ? localStorage.getItem('editingApplicationId') : null;
+            const linkImmediately = isInPlaceEditMode() && Boolean(editingAppId);
+
             const uploads = [
                 { key: 'aadharFront', file: files.aadharFront, type: DOC_KEY_TO_DB_TYPE.aadharFront || 'aadhaar front' },
                 { key: 'aadharBack', file: files.aadharBack, type: DOC_KEY_TO_DB_TYPE.aadharBack || 'aadhaar back' },
@@ -733,17 +802,20 @@ export const MultiStepFormContent: React.FC<{
                 { key: 'form26as', file: files.form26as, type: DOC_KEY_TO_DB_TYPE.form26as || 'form 26 as' },
             ];
 
-            const newlyUploaded: Record<string, { url: string; name: string }> = {};
+            const newlyUploaded: Record<string, { url: string; name: string; type?: string }> = {};
             for (const { key, file, type } of uploads) {
                 if (file) {
                     const url = await uploadToS3(file, file.name);
-                    await createDocument({
-                        customer_id: customerId,
-                        document_url: url,
-                        type,
-                        ...(resolvedCompanyId ? { company_id: Number(resolvedCompanyId) } : {}),
-                    });
-                    newlyUploaded[key] = { url, name: file.name };
+                    if (linkImmediately && editingAppId) {
+                        await createDocument({
+                            customer_id: customerId,
+                            customer_application_id: Number(editingAppId),
+                            document_url: url,
+                            type,
+                            ...(resolvedCompanyId ? { company_id: Number(resolvedCompanyId) } : {}),
+                        });
+                    }
+                    newlyUploaded[key] = { url, name: file.name, type };
                 }
             }
 
@@ -812,31 +884,88 @@ export const MultiStepFormContent: React.FC<{
 
             await updateCustomerInfo(customerId, customerInfoUpdates);
 
-            // 2. Upload certificates (optional)
+            // 2. Upload Step 4 certificates & co-app documents to S3 once
+            const uploadedStep4Docs: Array<{ url: string; type: string }> = [];
             for (const file of certificates) {
                 const url = await uploadToS3(file, file.name);
-                await createDocument({
-                    customer_id: customerId,
-                    document_url: url,
-                    type: 'certificate',
-                    ...(resolvedCompanyId ? { company_id: Number(resolvedCompanyId) } : {}),
-                });
+                uploadedStep4Docs.push({ url, type: 'certificate' });
             }
 
-            // 3. Upload Co-Applicant documents (Education Loan)
             if (coAppFiles) {
                 for (const [docKey, file] of Object.entries(coAppFiles)) {
                     if (file) {
                         const url = await uploadToS3(file, file.name);
-                        await createDocument({
-                            customer_id: customerId,
-                            document_url: url,
+                        uploadedStep4Docs.push({
+                            url,
                             type: COAPP_DOC_KEY_TO_DB_TYPE[docKey] || docKey,
-                            ...(resolvedCompanyId ? { company_id: Number(resolvedCompanyId) } : {}),
                         });
                     }
                 }
             }
+
+            // Collect Step 2 & Step 3 S3-uploaded docs queued for new/cloned applications
+            const queuedStep2Docs: Record<string, { url: string; name: string; type?: string }> = (() => {
+                try {
+                    const raw = localStorage.getItem('step2UploadedDocs');
+                    return raw ? JSON.parse(raw) : {};
+                } catch {
+                    return {};
+                }
+            })();
+            const queuedStep3Docs: Record<string, { url: string; name: string; type?: string }> = (() => {
+                try {
+                    const raw = localStorage.getItem('step3UploadedDocs');
+                    return raw ? JSON.parse(raw) : {};
+                } catch {
+                    return {};
+                }
+            })();
+            const cleanBankingPassword =
+                (formData.step2TextFields?.bankingPassword ||
+                    (typeof window !== 'undefined' ? localStorage.getItem('step2BankingPassword') : '') ||
+                    '')?.trim();
+
+            const linkDocsToApplication = async (targetAppId: string | number, includeStep2And3: boolean) => {
+                const appIdNum = Number(targetAppId);
+                if (includeStep2And3) {
+                    for (const [fieldKey, docInfo] of Object.entries(queuedStep2Docs)) {
+                        if (!docInfo?.url) continue;
+                        let docType = docInfo.type || DOC_KEY_TO_DB_TYPE[fieldKey] || fieldKey;
+                        if (fieldKey.includes('_aadhaar')) docType = 'aadhaar front';
+                        if (fieldKey.includes('_pan')) docType = 'pancard';
+                        await createDocument({
+                            customer_id: customerId,
+                            customer_application_id: appIdNum,
+                            document_url: docInfo.url,
+                            type: docType,
+                            ...(resolvedCompanyId ? { company_id: Number(resolvedCompanyId) } : {}),
+                            ...(cleanBankingPassword && docType === 'bank statement'
+                                ? { pdf_password: cleanBankingPassword }
+                                : {}),
+                        });
+                    }
+                    for (const [fieldKey, docInfo] of Object.entries(queuedStep3Docs)) {
+                        if (!docInfo?.url) continue;
+                        const docType = docInfo.type || DOC_KEY_TO_DB_TYPE[fieldKey] || fieldKey;
+                        await createDocument({
+                            customer_id: customerId,
+                            customer_application_id: appIdNum,
+                            document_url: docInfo.url,
+                            type: docType,
+                            ...(resolvedCompanyId ? { company_id: Number(resolvedCompanyId) } : {}),
+                        });
+                    }
+                }
+                for (const doc of uploadedStep4Docs) {
+                    await createDocument({
+                        customer_id: customerId,
+                        customer_application_id: appIdNum,
+                        document_url: doc.url,
+                        type: doc.type,
+                        ...(resolvedCompanyId ? { company_id: Number(resolvedCompanyId) } : {}),
+                    });
+                }
+            };
 
             // 4. Fire the deferred application APIs using data from context
             const activeProviders: string[] =
@@ -928,6 +1057,7 @@ export const MultiStepFormContent: React.FC<{
                     };
 
                     await updateApplication(editingAppId, updatePayload);
+                    await linkDocsToApplication(editingAppId, false);
                     toast({
                         title: 'Application Updated 🎉',
                         description: `Existing application successfully updated with ${provider}.`,
@@ -967,6 +1097,7 @@ export const MultiStepFormContent: React.FC<{
 
                     const applicationId = await createApplication(applicationPayload);
                     await createLoanTracking(applicationId);
+                    await linkDocsToApplication(applicationId, true);
                     toast({
                         title: 'Application Created 🎉',
                         description: `New application #${appNumber} created with ${provider}.`,
@@ -1028,7 +1159,7 @@ export const MultiStepFormContent: React.FC<{
 
             {/* Left Side - Form Content */}
             <div className="flex-1 lg:pr-4 space-y-4">
-                {isHydrated && typeof window !== 'undefined' && localStorage.getItem('editingApplicationId') && (
+                {isHydrated && typeof window !== 'undefined' && localStorage.getItem('editingApplicationId') ? (
                     <div className="p-3.5 bg-blue-500/10 border border-blue-500/30 rounded-xl flex items-center justify-between gap-3 text-xs">
                         <div className="flex items-center gap-2 text-foreground">
                             <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse shrink-0" />
@@ -1046,24 +1177,56 @@ export const MultiStepFormContent: React.FC<{
                             Cancel / New Application
                         </Button>
                     </div>
+                ) : (
+                    <div className="flex items-center justify-between gap-3 pb-2 border-b border-border/60">
+                        <div>
+                            <h2 className="text-base font-semibold text-foreground">New Loan Application</h2>
+                            <p className="text-xs text-muted-foreground">Complete all steps or clear the form to start over</p>
+                        </div>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={isLoading}
+                            onClick={handleClearCreateForm}
+                            className="h-8 gap-1.5 text-xs shrink-0"
+                        >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Clear Form
+                        </Button>
+                    </div>
+                )}
+
+                {existingCustomerBanner && !(isHydrated && typeof window !== 'undefined' && localStorage.getItem('editingApplicationId')) && (
+                    <div className="p-3.5 bg-emerald-500/10 border border-emerald-500/30 rounded-xl flex items-center justify-between gap-3 text-xs">
+                        <div className="flex items-center gap-2.5 text-foreground">
+                            <UserCheck className="w-4 h-4 text-emerald-500 shrink-0" />
+                            <span>
+                                <strong className="text-emerald-400">Existing Customer Found:</strong>{' '}
+                                <strong>{existingCustomerBanner.name}</strong> (Customer ID #{existingCustomerBanner.id}) has been linked. Upload fresh documents for this application.
+                            </span>
+                        </div>
+                    </div>
                 )}
                 <AnimatePresence mode="wait">
                     <motion.div
-                        key={showStep0 ? 'step0' : activeStep}
+                        key={showStep0 ? `step0-${formResetKey}` : `${activeStep}-${formResetKey}`}
                         initial={{ opacity: 0, x: 20 }}
                         animate={{ opacity: 1, x: 0 }}
                         exit={{ opacity: 0, x: -20 }}
                         transition={{ duration: 0.3 }}
                     >
                         {showStep0 ? (
-                            <Step0Form providers={providers} onSubmit={handleStep0Submit} />
+                            <Step0Form key={`s0-${formResetKey}`} providers={providers} onSubmit={handleStep0Submit} />
                         ) : (
                             <>
                                 {activeStep === 0 && (
-                                    <Step1Form onSubmit={handleStep1Submit} isLoading={isLoading} onBack={handleBackFromStep1} apiBaseUrl={activeBaseUrl} onReset={handleStartFresh} />
+                                    <Step1Form key={`s1-${formResetKey}`} onSubmit={handleStep1Submit} isLoading={isLoading} onBack={handleBackFromStep1} apiBaseUrl={activeBaseUrl} onReset={handleStartFresh} />
                                 )}
                                 {activeStep === 1 && (
                                     <Step2Form
+                                        key={`s2-${formResetKey}`}
+                                        apiBaseUrl={activeBaseUrl}
                                         onSubmit={handleStep2Submit}
                                         isLoading={isLoading}
                                         onSkip={() => {
@@ -1077,6 +1240,8 @@ export const MultiStepFormContent: React.FC<{
                                 )}
                                 {activeStep === 2 && (
                                     <Step3Form
+                                        key={`s3-${formResetKey}`}
+                                        apiBaseUrl={activeBaseUrl}
                                         onSubmit={handleStep3Submit}
                                         isLoading={isLoading}
                                         onSkip={() => {
@@ -1088,7 +1253,7 @@ export const MultiStepFormContent: React.FC<{
                                     />
                                 )}
                                 {activeStep === 3 && (
-                                    <Step4Form onSubmit={handleStep4Submit} isLoading={isLoading} />
+                                    <Step4Form key={`s4-${formResetKey}`} onSubmit={handleStep4Submit} isLoading={isLoading} />
                                 )}
                             </>
                         )}

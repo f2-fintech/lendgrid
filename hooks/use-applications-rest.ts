@@ -1,5 +1,6 @@
 import useSWR from 'swr'
 import { apiFetch } from '@/lib/http-client'
+import { fetchMyOmsSubordinates, OmsSubordinateItem } from '@/lib/oms-teams-api'
 
 type UseApplicationsProps = {
     page?: number
@@ -10,6 +11,9 @@ type UseApplicationsProps = {
     enabled?: boolean
     companyIdOverride?: string
     salesUserId?: string | number
+    teamScope?: boolean
+    memberId?: string | number
+    designation?: string
     startDate?: string | null
     endDate?: string | null
 }
@@ -36,6 +40,8 @@ export interface CustomerApplication {
     loanCategory: 'secured' | 'unsecured';
     loanType: string;
     loanStatus: string;
+    appliedBy?: number | null;
+    appliedByName?: string | null;
 }
 
 type ApplicationsResponse = {
@@ -53,6 +59,9 @@ export function useApplicationsRest({
     enabled = true,
     companyIdOverride,
     salesUserId,
+    teamScope,
+    memberId,
+    designation,
     startDate,
     endDate,
 }: UseApplicationsProps) {
@@ -69,6 +78,13 @@ export function useApplicationsRest({
         const isNumeric = /^\d+$/.test(String(salesUserId));
         if (isNumeric) {
             params.append('appliedBy', String(salesUserId));
+            if (teamScope) {
+                params.append('teamScope', 'true');
+                if (designation) params.append('designation', designation);
+                if (memberId && /^\d+$/.test(String(memberId))) {
+                    params.append('memberId', String(memberId));
+                }
+            }
         } else {
             params.append('aggregatorMemberId', String(salesUserId));
         }
@@ -96,6 +112,27 @@ export function useApplicationsRest({
         error,
         refetch: () => mutate(),
     }
+}
+
+export function useOmsSubordinates(
+    userId?: string | number,
+    designation?: string,
+    enabled: boolean = true
+) {
+    const isNumeric = Boolean(userId && /^\d+$/.test(String(userId)));
+    const key = enabled && isNumeric ? `oms-subordinates-${userId}-${designation || ''}` : null;
+
+    const { data, error, isLoading } = useSWR<OmsSubordinateItem[]>(
+        key,
+        () => fetchMyOmsSubordinates(userId!, designation),
+        { revalidateOnFocus: false }
+    );
+
+    return {
+        subordinates: data ?? [],
+        isLoading,
+        error,
+    };
 }
 
 /**

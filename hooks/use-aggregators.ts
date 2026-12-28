@@ -178,6 +178,7 @@ export function useUpdateAggregatorProfile() {
       totalCommissionEarned?: number
       totalPaidOut?: number
       pendingPayout?: number
+      commissionRuleId?: string
       fixedCommissionPercent?: number
       lenderCommissions?: { lenderName: string; commissionPercent: number }[]
       updatedBy?: string
@@ -187,7 +188,7 @@ export function useUpdateAggregatorProfile() {
       queryClient.invalidateQueries({ queryKey: queryKeys.aggregators.detail(variables.id) })
       toast({
         title: 'Success',
-        description: 'Aggregator profile updated successfully',
+        description: variables.commissionRuleId ? 'Payout slab updated successfully' : 'Aggregator profile updated successfully',
       })
     },
     onError: (error: Error) => {

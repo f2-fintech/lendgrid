@@ -111,8 +111,18 @@ const navigationConfig = {
           icon: User2,
         },
         {
+          title: "Applications",
+          url: navigationPaths.superAdmin.applications,
+          icon: FileText,
+        },
+        {
           title: "Channel Manager",
           url: navigationPaths.superAdmin.salesUsers,
+          icon: Users,
+        },
+        {
+          title: "OMS Teams",
+          url: navigationPaths.superAdmin.omsTeams,
           icon: Users,
         },
         {

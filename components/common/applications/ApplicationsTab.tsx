@@ -63,6 +63,13 @@ import {
     CommandItem,
     CommandList
 } from "@/components/ui/command"
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue
+} from "@/components/ui/select"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
@@ -72,7 +79,7 @@ import { useAuth } from '@/lib/auth'
 import { useToast } from '@/hooks/use-toast'
 import { useCreateApplication, useUpdateApplication } from '@/hooks/use-applications'
 import { ApplicationStatus } from '@/lib'
-import { useApplicationsRest } from '@/hooks/use-applications-rest'
+import { useApplicationsRest, useOmsSubordinates } from '@/hooks/use-applications-rest'
 import { useLoanProviders } from '@/hooks/use-loan-providers'
 import { cn, decodeJwt, getCookie } from '@/lib/utils'
 import { CloneApplicationDialog } from './CloneApplicationDialog'
@@ -241,6 +248,18 @@ const ApplicationCard = ({ application, onView, onClone, onDelete, formatCurrenc
                                 </p>
                             </div>
                         </div>
+
+                        {application.appliedByName && (
+                            <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2 text-muted-foreground text-sm">
+                                    <User className="w-4 h-4" />
+                                    <span>Applied By</span>
+                                </div>
+                                <Badge variant="outline" className="text-xs border-indigo-500/30 text-indigo-400">
+                                    {application.appliedByName}
+                                </Badge>
+                            </div>
+                        )}
 
                         {/* CARD ACTIONS SECTION - Status Badge & Action Buttons */}
                         <div className="space-y-2 pt-4 border-t border-border">
@@ -421,6 +440,11 @@ const ApplicationTableRow = ({ application, index, onView, onClone, onDelete, fo
                         <div className="min-w-0 max-w-[200px]">
                             <p className="font-semibold text-xs truncate text-foreground" title={application.customerName}>{application.customerName}</p>
                             <p className="text-muted-foreground text-[11px] truncate" title={application.customerEmail}>{application.customerEmail}</p>
+                            {application.appliedByName && (
+                                <p className="text-[10px] text-indigo-400 font-medium truncate" title={`Applied by ${application.appliedByName}`}>
+                                    By: {application.appliedByName}
+                                </p>
+                            )}
                         </div>
                     </div>
                 </TableCell>
@@ -524,9 +548,10 @@ interface ApplicationsGridProps {
     formatCurrency: (amount: number) => string;
     isOmsEnabled: boolean;
     canClone?: boolean;
+    canCloneItem?: (item: any) => boolean;
 }
 
-const ApplicationsGrid = ({ applications, isLoading, hasFilters, onClearFilters, onCreateClick, onView, onClone, onDelete, formatCurrency, isOmsEnabled, canClone }: ApplicationsGridProps) => {
+const ApplicationsGrid = ({ applications, isLoading, hasFilters, onClearFilters, onCreateClick, onView, onClone, onDelete, formatCurrency, isOmsEnabled, canClone, canCloneItem }: ApplicationsGridProps) => {
     if (isLoading) {
         return (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 p-6">
@@ -589,7 +614,7 @@ const ApplicationsGrid = ({ applications, isLoading, hasFilters, onClearFilters,
                     onDelete={() => onDelete(application.applicationId)}
                     formatCurrency={formatCurrency}
                     isOmsEnabled={isOmsEnabled}
-                    canClone={canClone}
+                    canClone={canCloneItem ? canCloneItem(application) : canClone}
                 />
             ))}
         </div>
@@ -683,7 +708,22 @@ export function AggregatorApplications({
         ? (decoded?.id ?? decoded?.userId ?? decoded?.sub ?? decoded?.salesUserId ?? decoded?.user_id ?? user?.omsUserId ?? user?.id)
         : (isAggregatorMember ? (decoded?.id || decoded?.sub || user?._id || user?.id) : undefined);
 
+    const userDesignation = decoded?.designation || user?.designation || '';
+    const { subordinates } = useOmsSubordinates(
+        effectiveSalesUserId,
+        userDesignation,
+        Boolean(isSalesUser && effectiveSalesUserId)
+    );
+    const hasTeam = Boolean(isSalesUser && subordinates.length > 1);
+    const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>('all');
+
     const effectiveAggregatorId = isAggregatorAdmin ? (user?.profileId || user?._id || user?.id) : undefined;
+
+    const isOwnApplication = (app: any) => {
+        if (!isSalesUser || !effectiveSalesUserId) return true;
+        if (app?.appliedBy == null) return false;
+        return Number(app.appliedBy) === Number(effectiveSalesUserId);
+    };
 
     // Fetch applications New (REST + SWR), using f2fintech-admin-server api
     const {
@@ -696,6 +736,9 @@ export function AggregatorApplications({
         search: searchTerm,
         companyIdOverride: companyIdOverride || undefined,
         salesUserId: effectiveSalesUserId,
+        teamScope: hasTeam && selectedTeamFilter !== 'self',
+        memberId: hasTeam && selectedTeamFilter !== 'all' && selectedTeamFilter !== 'self' ? selectedTeamFilter : undefined,
+        designation: userDesignation || undefined,
         aggregatorId: effectiveAggregatorId,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
@@ -901,6 +944,34 @@ export function AggregatorApplications({
                         </Command>
                     </PopoverContent>
                 </Popover>
+                {hasTeam && (
+                    <Select
+                        value={selectedTeamFilter}
+                        onValueChange={(val) => {
+                            setSelectedTeamFilter(val)
+                            setPage(1)
+                        }}
+                    >
+                        <SelectTrigger className="w-full sm:w-56 h-9.5 bg-card/80 border-border/80 text-foreground text-xs font-medium rounded-lg shadow-sm flex-shrink-0">
+                            <SelectValue placeholder="Team Scope" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            <SelectItem value="all" className="text-xs font-medium">
+                                All Team ({subordinates.length})
+                            </SelectItem>
+                            <SelectItem value="self" className="text-xs font-medium">
+                                My Applications Only
+                            </SelectItem>
+                            {subordinates
+                                .filter((m) => Number(m.id) !== Number(effectiveSalesUserId))
+                                .map((member) => (
+                                    <SelectItem key={member.id} value={String(member.id)} className="text-xs">
+                                        {member.username}{member.designation ? ` (${member.designation})` : ''}
+                                    </SelectItem>
+                                ))}
+                        </SelectContent>
+                    </Select>
+                )}
             </motion.div>
 
             {/* Applications Table/Grid with View Toggle */}
@@ -1025,7 +1096,7 @@ export function AggregatorApplications({
                                                         onDelete={() => handleDelete(application.applicationId)}
                                                         formatCurrency={formatCurrency}
                                                         isOmsEnabled={isOmsEnabled}
-                                                        canClone={canClone}
+                                                        canClone={canClone && isOwnApplication(application)}
                                                     />
                                                 ))
                                             ) : (
@@ -1101,6 +1172,7 @@ export function AggregatorApplications({
                                 formatCurrency={formatCurrency}
                                 isOmsEnabled={isOmsEnabled}
                                 canClone={canClone}
+                                canCloneItem={(app) => Boolean(canClone && isOwnApplication(app))}
                             />
                         )}
                         <div className="px-4 pb-4">
@@ -1156,14 +1228,24 @@ export function AggregatorApplications({
                                         >
                                             {pretty(selectedApplication.loanStatus)}
                                         </Badge>
-                                        {selectedApplication.leadType && (
+                                            {selectedApplication.leadType && (
                                             <Badge className="bg-purple-500/20 text-purple-400 border border-purple-500/30 px-4 py-1.5 text-sm font-semibold">
                                                 {selectedApplication.leadType}
                                             </Badge>
                                         )}
+                                        {selectedApplication.appliedByName && (
+                                            <Badge className="bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 px-4 py-1.5 text-sm font-semibold">
+                                                Applied By: {selectedApplication.appliedByName}
+                                            </Badge>
+                                        )}
+                                        {!isOwnApplication(selectedApplication) && (
+                                            <Badge variant="outline" className="border-amber-500/30 text-amber-500 px-3 py-1.5 text-xs font-semibold">
+                                                View Only
+                                            </Badge>
+                                        )}
                                     </div>
 
-                                    {canClone && (
+                                    {canClone && isOwnApplication(selectedApplication) && (
                                         <Button
                                             type="button"
                                             size="sm"

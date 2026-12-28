@@ -5,7 +5,7 @@ import { useRouter, useSearchParams, usePathname } from 'next/navigation'
 import { motion } from 'framer-motion'
 import {
     Search, ClipboardList, Eye, Trash2, Clock, CheckCircle, AlertCircle, Phone, Mail,
-    Calendar, Building2, User, X,
+    Calendar, Building2, User, Users, X,
     FileWarning,
     Send,
     PauseCircle,
@@ -68,6 +68,7 @@ import { cn, decodeJwt, formatDateIndian, getCookie } from '@/lib/utils'
 import { useToast } from '@/hooks/use-toast'
 import { useGetTickets } from '@/hooks/use-tickets-rest'
 import { TicketHistoryData, useGetTicketHistory } from '@/hooks/use-ticket-histories-rest'
+import { useOmsSubordinates } from '@/hooks/use-applications-rest'
 import { useLoanProviders } from '@/hooks/use-loan-providers'
 import { FilterPanel } from '../FilterPanel'
 import { DateRange } from 'react-day-picker'
@@ -257,6 +258,18 @@ const ApplicationCard = ({ application, onView, onClone, onDelete, onStatusClick
                                 </p>
                             </div>
                         </div>
+
+                        {application.appliedByName && (
+                            <div className="flex items-center justify-between">
+                                <div className="flex items-center gap-2 text-muted-foreground text-sm">
+                                    <User className="w-4 h-4" />
+                                    <span>Applied By</span>
+                                </div>
+                                <Badge variant="outline" className="text-xs border-indigo-500/30 text-indigo-400">
+                                    {application.appliedByName}
+                                </Badge>
+                            </div>
+                        )}
 
                         {/* CARD ACTIONS SECTION - Status Badge & Action Buttons */}
                         <div className="space-y-2 pt-4 border-t border-border">
@@ -464,6 +477,11 @@ const ApplicationTableRow = ({ application, index, onView, onClone, onDelete, on
                         <div className="min-w-0 max-w-[200px]">
                             <p className="font-semibold text-xs truncate text-foreground" title={application.customerName}>{application.customerName}</p>
                             <p className="text-muted-foreground text-[11px] truncate" title={application.customerEmail}>{application.customerEmail}</p>
+                            {application.appliedByName && (
+                                <p className="text-[10px] text-indigo-400 font-medium truncate" title={`Applied by ${application.appliedByName}`}>
+                                    By: {application.appliedByName}
+                                </p>
+                            )}
                         </div>
                     </div>
                 </TableCell>
@@ -663,9 +681,10 @@ interface ApplicationsGridProps {
     formatCurrency: (amount: number) => string;
     isOmsEnabled: boolean;
     canClone?: boolean;
+    canCloneItem?: (item: any) => boolean;
 }
 
-const ApplicationsGrid = ({ ticketsData, isLoading, hasFilters, onClearFilters, onView, onClone, onDelete, onStatusClick, formatCurrency, isOmsEnabled, canClone }: ApplicationsGridProps) => {
+const ApplicationsGrid = ({ ticketsData, isLoading, hasFilters, onClearFilters, onView, onClone, onDelete, onStatusClick, formatCurrency, isOmsEnabled, canClone, canCloneItem }: ApplicationsGridProps) => {
     if (isLoading) {
         return (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 p-6">
@@ -720,7 +739,7 @@ const ApplicationsGrid = ({ ticketsData, isLoading, hasFilters, onClearFilters, 
                     onStatusClick={() => onStatusClick(ticket)}
                     formatCurrency={formatCurrency}
                     isOmsEnabled={isOmsEnabled}
-                    canClone={canClone}
+                    canClone={canCloneItem ? canCloneItem(ticket) : canClone}
                 />
             ))}
         </div>
@@ -833,6 +852,21 @@ export function TicketsTab({
         ? (decoded?.id ?? decoded?.userId ?? decoded?.sub ?? decoded?.salesUserId ?? decoded?.user_id ?? user?.omsUserId ?? user?.id)
         : (isAggregatorMember ? (decoded?.id || decoded?.sub || user?._id || user?.id) : undefined);
 
+    const userDesignation = decoded?.designation || user?.designation || '';
+    const { subordinates } = useOmsSubordinates(
+        effectiveSalesUserId,
+        userDesignation,
+        Boolean(isSalesUser && effectiveSalesUserId)
+    );
+    const hasTeam = Boolean(isSalesUser && subordinates.length > 1);
+    const [selectedTeamFilter, setSelectedTeamFilter] = useState<string>('all');
+
+    const isOwnTicket = (ticket: any) => {
+        if (!isSalesUser || !effectiveSalesUserId) return true;
+        if (ticket?.appliedBy == null) return false;
+        return Number(ticket.appliedBy) === Number(effectiveSalesUserId);
+    };
+
     const effectiveStartDate = dateRange?.from
         ? format(dateRange.from, 'yyyy-MM-dd HH:mm:ss')
         : (startDate ? `${startDate} 00:00:00` : null);
@@ -856,7 +890,10 @@ export function TicketsTab({
         companyIdOverride || undefined,
         effectiveSalesUserId,
         filterStatus,
-        filterLender
+        filterLender,
+        hasTeam && selectedTeamFilter !== 'self',
+        hasTeam && selectedTeamFilter !== 'all' && selectedTeamFilter !== 'self' ? selectedTeamFilter : undefined,
+        userDesignation || undefined
     )
     const total = ticketsData?.count || 0
 
@@ -1159,7 +1196,37 @@ export function TicketsTab({
                             <p className="text-xs text-muted-foreground">Track and manage all processed loan tickets</p>
                         </div>
                     </div>
-                    <div className="flex items-center p-0.5 bg-muted/60 border border-border/60 rounded-lg self-end sm:self-auto">
+                    <div className="flex items-center gap-2 self-end sm:self-auto flex-wrap">
+                        {hasTeam && (
+                            <Select
+                                value={selectedTeamFilter}
+                                onValueChange={(val) => {
+                                    setSelectedTeamFilter(val)
+                                    setPage(1)
+                                }}
+                            >
+                                <SelectTrigger className="w-52 h-8 bg-card/80 border-border/80 text-foreground text-xs font-medium rounded-lg shadow-sm">
+                                    <Users className="w-3.5 h-3.5 mr-1.5 text-primary shrink-0" />
+                                    <SelectValue placeholder="Team Scope" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="all" className="text-xs font-medium">
+                                        All Team ({subordinates.length})
+                                    </SelectItem>
+                                    <SelectItem value="self" className="text-xs font-medium">
+                                        My Tickets Only
+                                    </SelectItem>
+                                    {subordinates
+                                        .filter((m) => Number(m.id) !== Number(effectiveSalesUserId))
+                                        .map((member) => (
+                                            <SelectItem key={member.id} value={String(member.id)} className="text-xs">
+                                                {member.username}{member.designation ? ` (${member.designation})` : ''}
+                                            </SelectItem>
+                                        ))}
+                                </SelectContent>
+                            </Select>
+                        )}
+                        <div className="flex items-center p-0.5 bg-muted/60 border border-border/60 rounded-lg">
                         <Tooltip>
                             <TooltipTrigger asChild>
                                 <button
@@ -1191,6 +1258,7 @@ export function TicketsTab({
                             </TooltipTrigger>
                             <TooltipContent side="bottom" sideOffset={6}>Grid View</TooltipContent>
                         </Tooltip>
+                        </div>
                     </div>
                 </div>
 
@@ -1261,7 +1329,7 @@ export function TicketsTab({
                                                         onStatusClick={() => handleStatusClick(ticket)}
                                                         formatCurrency={formatCurrency}
                                                         isOmsEnabled={isOmsEnabled}
-                                                        canClone={canClone}
+                                                        canClone={canClone && isOwnTicket(ticket)}
                                                     />
                                                 ))
                                             ) : (
@@ -1318,6 +1386,7 @@ export function TicketsTab({
                                 formatCurrency={formatCurrency}
                                 isOmsEnabled={isOmsEnabled}
                                 canClone={canClone}
+                                canCloneItem={(t) => Boolean(canClone && isOwnTicket(t))}
                             />
                         )}
                         <div className="px-4 pb-4">
@@ -1377,9 +1446,19 @@ export function TicketsTab({
                                             {selectedApplication.leadType}
                                         </Badge>
                                     )}
+                                    {selectedApplication.appliedByName && (
+                                        <Badge className="bg-indigo-500/15 text-indigo-400 border border-indigo-500/30 px-4 py-1.5 text-sm font-semibold">
+                                            Applied By: {selectedApplication.appliedByName}
+                                        </Badge>
+                                    )}
+                                    {!isOwnTicket(selectedApplication) && (
+                                        <Badge variant="outline" className="border-amber-500/30 text-amber-500 px-3 py-1.5 text-xs font-semibold">
+                                            View Only
+                                        </Badge>
+                                    )}
                                 </div>
 
-                                {canClone && (
+                                {canClone && isOwnTicket(selectedApplication) && (
                                     <Button
                                         type="button"
                                         size="sm"

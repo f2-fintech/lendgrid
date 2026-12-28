@@ -54,6 +54,7 @@ export const aggregatorProfileApi = {
               userId
               companyName
               rank
+              commissionRuleId
               businessType
               city
               state
@@ -86,6 +87,7 @@ export const aggregatorProfileApi = {
               aggregatorType
               isOmsEnabled
               rank
+              commissionRuleId
               businessType
               yearOfEstablishment
               city
@@ -367,6 +369,7 @@ export const aggregatorProfileApi = {
               aggregatorType
               isOmsEnabled
               rank
+              commissionRuleId
               businessType
               city
               state
@@ -467,6 +470,7 @@ export const aggregatorProfileApi = {
     totalCommissionEarned?: number
     totalPaidOut?: number
     pendingPayout?: number
+    commissionRuleId?: string
     fixedCommissionPercent?: number
     lenderCommissions?: { lenderName: string; commissionPercent: number }[]
     updatedBy?: string
@@ -476,6 +480,8 @@ export const aggregatorProfileApi = {
         mutation UpdateAggregatorProfile($updateInput: UpdateAggregatorProfileDto!) {
           updateAggregatorProfile(updateInput: $updateInput) {
             _id
+            commissionRuleId
+            fixedCommissionPercent
             companyName
             companyId
             kycStatus

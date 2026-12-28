@@ -26,6 +26,8 @@ export interface JoinedTicketData {
     customerState: string;
     loanStatus: string;
     loanCategory: string;
+    appliedBy?: number | null;
+    appliedByName?: string | null;
 }
 
 export interface Ticket {
@@ -53,7 +55,10 @@ export const useGetTickets = (
     companyId?: string,
     salesUserId?: string | number,
     status?: string,
-    provider?: string
+    provider?: string,
+    teamScope?: boolean,
+    memberId?: string | number,
+    designation?: string
 ) => {
     const params = new URLSearchParams();
     if (filter) params.set("name", filter);
@@ -66,6 +71,12 @@ export const useGetTickets = (
         params.set("appliedBy", "sales");
         if (!isNumericSalesUserId) {
             params.set("aggregatorMemberId", String(salesUserId));
+        } else if (teamScope) {
+            params.set("teamScope", "true");
+            if (designation) params.set("designation", designation);
+            if (memberId && /^\d+$/.test(String(memberId))) {
+                params.set("memberId", String(memberId));
+            }
         }
     }
 

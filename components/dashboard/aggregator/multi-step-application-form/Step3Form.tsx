@@ -14,6 +14,7 @@ import { useToast } from '@/hooks/use-toast';
 import { focusAndScrollToField } from './validation';
 
 interface Step3FormProps {
+  apiBaseUrl?: string;
   onSubmit: (files: {
     aadharFront: File | null;
     aadharBack: File | null;
@@ -207,16 +208,18 @@ const FileUploadBox: React.FC<Step3FileUploadBoxProps> = ({
 // Step3Form Main Component
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const Step3Form: React.FC<Step3FormProps> = ({ onSubmit, isLoading, onSkip }) => {
+export const Step3Form: React.FC<Step3FormProps> = ({ apiBaseUrl, onSubmit, isLoading, onSkip }) => {
   const { nextStep, prevStep, customerId } = useFormContext();
   const { toast } = useToast();
 
   const [files, setFiles] = useState<Record<Step3FilesKey, FilePreview>>(() => buildInitialStep3Files());
 
-  // Auto-fetch existing customer KYC documents if in edit mode (customerId present)
+  // Auto-fetch existing KYC documents ONLY when editing/cloning an existing application (editingApplicationId present).
+  // Never fetch previous customer documents during a fresh application creation.
   useEffect(() => {
     const activeCustId = customerId || (typeof window !== 'undefined' ? localStorage.getItem('loanFormCustomerId') : null);
-    if (!activeCustId) return;
+    const editingAppId = typeof window !== 'undefined' ? localStorage.getItem('editingApplicationId') : null;
+    if (!activeCustId || !editingAppId) return;
 
     let cachedDocs: any = null;
     try {
@@ -238,15 +241,18 @@ export const Step3Form: React.FC<Step3FormProps> = ({ onSubmit, isLoading, onSki
           ...(companyId ? { 'companyid': String(companyId) } : {}),
           ...(token ? { 'Authorization': `Bearer ${token}` } : {})
         };
-        const apiBase = normalizeApiUrl(process.env.NEXT_PUBLIC_WEB_URL || 'http://localhost:8080');
-        const res = await fetch(`${apiBase}/get-customer-documents/${activeCustId}`, { headers });
+        const apiBase = normalizeApiUrl(apiBaseUrl || process.env.NEXT_PUBLIC_WEB_URL || 'http://localhost:8080');
+        const res = await fetch(
+          `${apiBase}/get-customer-documents/${activeCustId}?applicationId=${encodeURIComponent(editingAppId)}`,
+          { headers }
+        );
         if (res.ok) {
           const json = await res.json();
           const docs = json?.data || json;
           if (Array.isArray(docs) && docs.length > 0) {
             setFiles((prev) => {
               const updated = { ...prev };
-              const cacheToSave: Record<string, { url: string; name: string }> = {};
+              const cacheToSave: Record<string, { url: string; name: string; type?: string }> = {};
 
               docs.forEach((d: any) => {
                 const url = d.document_url;
@@ -256,29 +262,29 @@ export const Step3Form: React.FC<Step3FormProps> = ({ onSubmit, isLoading, onSki
 
                 if (type === 'aadhaar front' || type === 'aadhar front' || type === 'aadhaar card') {
                   updated.aadharFront = { file: null, preview: url, uploadedUrl: url, uploadedName: fileName };
-                  cacheToSave.aadharFront = { url, name: fileName };
+                  cacheToSave.aadharFront = { url, name: fileName, type: d.type };
                 } else if (type === 'aadhaar back' || type === 'aadhar back') {
                   updated.aadharBack = { file: null, preview: url, uploadedUrl: url, uploadedName: fileName };
-                  cacheToSave.aadharBack = { url, name: fileName };
+                  cacheToSave.aadharBack = { url, name: fileName, type: d.type };
                 } else if (type === 'pancard' || type === 'pan card' || type === 'pan') {
                   updated.pancard = { file: null, preview: url, uploadedUrl: url, uploadedName: fileName };
-                  cacheToSave.pancard = { url, name: fileName };
+                  cacheToSave.pancard = { url, name: fileName, type: d.type };
                 } else if (type === 'profile photo' || type === 'passport photo' || type === 'photo') {
                   updated.passportSizePhoto = { file: null, preview: url, uploadedUrl: url, uploadedName: fileName };
-                  cacheToSave.passportSizePhoto = { url, name: fileName };
+                  cacheToSave.passportSizePhoto = { url, name: fileName, type: d.type };
                 } else if (type === 'salary slip' || type === 'salary_slip') {
                   updated.salarySlip = { file: null, preview: url, uploadedUrl: url, uploadedName: fileName };
-                  cacheToSave.salarySlip = { url, name: fileName };
-                } else if (type === 'form 26as' || type === 'form26as') {
+                  cacheToSave.salarySlip = { url, name: fileName, type: d.type };
+                } else if (type === 'form 26 as' || type === 'form 26as' || type === 'form26as') {
                   updated.form26as = { file: null, preview: url, uploadedUrl: url, uploadedName: fileName };
-                  cacheToSave.form26as = { url, name: fileName };
+                  cacheToSave.form26as = { url, name: fileName, type: d.type };
                 } else if (type === 'current address proof' || type === 'address proof' || type === 'electricity bill') {
                   if (!updated.currentAddressProof?.uploadedUrl) {
                     updated.currentAddressProof = { file: null, preview: url, uploadedUrl: url, uploadedName: fileName };
-                    cacheToSave.currentAddressProof = { url, name: fileName };
+                    cacheToSave.currentAddressProof = { url, name: fileName, type: d.type };
                   } else if (!updated.permanentAddressProof?.uploadedUrl) {
                     updated.permanentAddressProof = { file: null, preview: url, uploadedUrl: url, uploadedName: fileName };
-                    cacheToSave.permanentAddressProof = { url, name: fileName };
+                    cacheToSave.permanentAddressProof = { url, name: fileName, type: d.type };
                   }
                 }
               });
@@ -295,7 +301,7 @@ export const Step3Form: React.FC<Step3FormProps> = ({ onSubmit, isLoading, onSki
       }
     };
     fetchExistingKycDocs();
-  }, [customerId]);
+  }, [customerId, apiBaseUrl]);
 
   const [sameAsCurrentAddress, setSameAsCurrentAddress] = useState<boolean>(false);
 

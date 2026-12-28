@@ -1364,6 +1364,7 @@ export function CommissionRulesTab({ aggregatorType }: CommissionRulesTabProps) 
                                                                     variant="ghost"
                                                                     size="sm"
                                                                     className="text-accent hover:text-foreground hover:bg-muted rounded-lg"
+                                                                    disabled={rule.productType === "Payout Slab"}
                                                                     onClick={() => handleEditRule(rule)}
                                                                 >
                                                                     <Edit className="w-4 h-4" />
@@ -1381,7 +1382,7 @@ export function CommissionRulesTab({ aggregatorType }: CommissionRulesTabProps) 
                                                                     size="sm"
                                                                     className="text-red-300 hover:text-foreground hover:bg-red-600/20 rounded-lg"
                                                                     onClick={() => handleDeleteRule(rule.id, rule)}
-                                                                    disabled={updateRuleMutation.isPending}
+                                                                    disabled={updateRuleMutation.isPending || rule.productType === "Payout Slab"}
                                                                 >
                                                                     <Trash2 className="w-4 h-4" />
                                                                 </Button>

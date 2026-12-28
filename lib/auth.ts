@@ -57,6 +57,7 @@ export function useAuth(requiredRole?: AppRole | AppRole[]) {
 						username: decoded?.username || decoded?.name || decoded?.first_name || 'OMS Staff',
 						email: decoded?.email || '',
 						role: decoded?.role,
+						designation: decoded?.designation || '',
 						omsRole: rawRole,
 						isSales: rawRole === 'sales',
 						omsUserId: decoded?.id || decoded?.sub,
