@@ -344,7 +344,7 @@ export function LoginForm() {
                 }`}
             >
               <Users className="w-4 h-4" />
-              User Login
+              Partner Login
             </button>
             <button
               type="button"
@@ -355,7 +355,7 @@ export function LoginForm() {
                 }`}
             >
               <UserCheck className="w-4 h-4" />
-              OMS Staff
+              Employee Login
             </button>
           </div>
 
@@ -556,14 +556,14 @@ export function LoginForm() {
                   </>
                 ) : (
                   <>
-                    Sign In as OMS Staff
+                    Sign In as Employee
                     <ArrowRight className="w-5 h-5 ml-2 text-accent" />
                   </>
                 )}
               </Button>
 
               <p className="text-center text-xs text-muted-foreground pt-1">
-                Use your OMS Admin credentials to login
+                Use your OMS credentials to login
               </p>
             </form>
           )}
