@@ -26,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { navigationPaths } from "@/lib/navigation";
 import { decodeJwt, setCookie } from "@/lib/utils";
+import { isSourcerDesignation } from "@/lib/employee-auth";
 import { ThemeLogo } from "@/components/theme-logo";
 
 // Employee login has looser password validation (OMS passwords may not meet same rules)
@@ -266,6 +267,17 @@ export function LoginForm() {
         return;
       }
 
+      const decoded: any = decodeJwt(result.access_token);
+      if (isSourcerDesignation(decoded?.designation)) {
+        toast({
+          title: "Login restricted",
+          description: "Employees with Sourcer designation are not allowed to log in to LendGrid.",
+          variant: "destructive",
+        });
+        setIsLoading(false);
+        return;
+      }
+
       // Store standard user token, since Lendgrid treats OMS staff interchangeably
       setCookie("lendgrid_cookie", result.access_token, 1);
       toast({
@@ -273,7 +285,6 @@ export function LoginForm() {
         description: "Welcome! Redirecting to Workspace...",
       });
 
-      const decoded: any = decodeJwt(result.access_token);
       const isSales = decoded?.role?.toLowerCase() === 'sales';
 
       // Wait a bit to ensure the cookie propagates for next navigation

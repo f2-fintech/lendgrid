@@ -33,6 +33,10 @@ export function getEmployeeToken(): string | null {
     return null
 }
 
+export function isSourcerDesignation(designation: unknown): boolean {
+    return String(designation ?? '').trim().toLowerCase() === 'sourcer'
+}
+
 export function clearEmployeeToken() {
     document.cookie = 'employee_token=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/; SameSite=Lax'
 }
@@ -79,8 +83,8 @@ export function useEmployeeAuth() {
         try {
             const decoded = decodeJwt(token) as DecodedEmployee
 
-            // Validate it's an HRMS employee token
-            if (!decoded || decoded.type !== 'hrms_employee') {
+            // Validate it's an HRMS employee token and not a blocked Sourcer designation
+            if (!decoded || decoded.type !== 'hrms_employee' || isSourcerDesignation(decoded.designation)) {
                 clearEmployeeToken()
                 router.replace('/login')
                 return

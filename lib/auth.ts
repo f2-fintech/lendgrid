@@ -6,6 +6,7 @@ import { usersApi } from './users-api'
 import { queryClient } from './query-client'
 import { queryKeys } from './query-keys'
 import { decodeJwt } from './utils'
+import { isSourcerDesignation } from './employee-auth'
 
 export type AppRole = 'super_admin' | 'aggregator_admin' | 'aggregator_member' | 'lender_admin' | 'lendgrid_sales'
 
@@ -38,6 +39,14 @@ export function useAuth(requiredRole?: AppRole | AppRole[]) {
 				
 				const isOms = decoded?.source === 'oms';
 				const rawRole = decoded?.role?.toLowerCase();
+
+				if (isOms && isSourcerDesignation(decoded?.designation)) {
+					if (typeof document !== 'undefined') {
+						document.cookie = 'lendgrid_cookie=; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/; SameSite=Lax'
+					}
+					router.replace('/login')
+					return
+				}
 
 				// Map OMS roles to Lendgrid roles (any OMS staff belongs to lendgrid_sales workspace)
 				const mapRole = (r: string): AppRole => {
