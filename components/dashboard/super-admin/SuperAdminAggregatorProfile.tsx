@@ -1028,6 +1028,16 @@ function BankingKycDocumentsTab({ hasRegisteredBusiness = true }: { hasRegistere
                             <Input id="bankName" {...register("bankAndKyc.bankName")} className="bg-card border-border text-foreground" placeholder="Bank name" />
                         </div>
                     </div>
+                    <div className="mt-6">
+                        <DocumentUploadField
+                            label="Bank Passbook / Blank Cheque"
+                            fieldName="documents.cancelledCheque"
+                            currentValue={watch("documents.cancelledCheque")}
+                            onFileSelect={(url) => setValue("documents.cancelledCheque", url, { shouldDirty: true, shouldValidate: true })}
+                            onRemove={() => setValue("documents.cancelledCheque", "", { shouldDirty: true, shouldValidate: true })}
+                            acceptTypes="image/*,application/pdf"
+                        />
+                    </div>
                 </CardContent>
             </Card>
 

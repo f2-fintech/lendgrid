@@ -56,6 +56,8 @@ import {
 import { useAuth } from '@/lib/auth'
 import { useCommissionRules } from '@/hooks/use-commissions'
 import { AggregatorType, RuleStatus } from '@/lib/api-types'
+import { useIsMobile } from '@/hooks/use-mobile'
+import { MobileAggregatorCard, MobileAggregatorToolbar } from './MobileAggregators'
 import { AggregatorTableScroll } from './AggregatorTableScroll'
 import { PayoutSlabCell } from './PayoutSlabCell'
 import { AddAggregatorDialog } from './dialogs/AddAggregatorDialog'
@@ -94,6 +96,8 @@ function ApplicationCountCell({ companyId, companyName, options }: {
 }
 
 export function SuperAdminAggregators() {
+  const isMobile = useIsMobile()
+  const [cards, setCards] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
   const [filterStatus, setFilterStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE')
   const queryClient = useQueryClient()
@@ -149,6 +153,90 @@ export function SuperAdminAggregators() {
     }
     return value
   }
+
+  const sourcePicker = (selected: string, choose: (value: string) => void) => (
+    <Command className="bg-card text-foreground">
+      <CommandInput
+        placeholder="Search source, staff name or code..."
+        className="h-9 text-xs"
+      />
+      <CommandList className="max-h-80">
+        <CommandEmpty className="py-4 text-center text-xs text-muted-foreground">
+          No matching source found.
+        </CommandEmpty>
+        <CommandGroup>
+          <CommandItem
+            value="ALL All Sources Sabhi"
+            onSelect={() => choose('ALL')}
+            className="text-xs cursor-pointer"
+          >
+            <Check
+              className={`mr-2 h-3.5 w-3.5 ${
+                selected === 'ALL' ? 'opacity-100 text-primary' : 'opacity-0'
+              }`}
+            />
+            All Sources (Sabhi)
+          </CommandItem>
+        </CommandGroup>
+        <CommandSeparator />
+        <CommandGroup heading="General">
+          {[
+            { value: 'UNASSIGNED', keywords: 'unassigned not assigned', label: '⚠️ Not Assigned (+ Assign)' },
+            { value: 'DIRECT', keywords: 'direct signup', label: 'Direct Signup' },
+            { value: 'AGGREGATOR', keywords: 'aggregator channel partner referral dsa', label: 'Channel Partner Referral' },
+            { value: 'OMS', keywords: 'oms all sales staff', label: 'All Sales / OMS Staff' },
+          ].map((opt) => (
+            <CommandItem
+              key={opt.value}
+              value={`${opt.value} ${opt.keywords} ${opt.label}`}
+              onSelect={() => choose(opt.value)}
+              className="text-xs cursor-pointer"
+            >
+              <Check
+                className={`mr-2 h-3.5 w-3.5 ${
+                  selected === opt.value ? 'opacity-100 text-primary' : 'opacity-0'
+                }`}
+              />
+              {opt.label}
+            </CommandItem>
+          ))}
+        </CommandGroup>
+        {omsStaffList.length > 0 && (
+          <>
+            <CommandSeparator />
+            <CommandGroup heading={`By OMS Staff Member (${omsStaffList.length})`}>
+              {omsStaffList.map((emp) => {
+                const itemVal = `OMS:${emp.omsEmployeeId}`
+                const isSelected = selected === itemVal
+                return (
+                  <CommandItem
+                    key={emp._id}
+                    value={`${emp.employeeName} ${emp.employeeCode || ''} ${emp.referralCode || ''} ${emp.omsEmployeeId}`}
+                    onSelect={() => choose(itemVal)}
+                    className="text-xs cursor-pointer flex items-center justify-between"
+                  >
+                    <div className="flex items-center min-w-0 flex-1">
+                      <Check
+                        className={`mr-2 h-3.5 w-3.5 shrink-0 ${
+                          isSelected ? 'opacity-100 text-primary' : 'opacity-0'
+                        }`}
+                      />
+                      <span className="truncate">👤 {emp.employeeName}</span>
+                    </div>
+                    {(emp.employeeCode || emp.referralCode) && (
+                      <span className="ml-2 text-[10px] font-mono text-muted-foreground shrink-0">
+                        {emp.employeeCode || emp.referralCode}
+                      </span>
+                    )}
+                  </CommandItem>
+                )
+              })}
+            </CommandGroup>
+          </>
+        )}
+      </CommandList>
+    </Command>
+  )
 
   // Debounce the search term so we don't fire API on every keystroke
   useEffect(() => {
@@ -400,6 +488,9 @@ export function SuperAdminAggregators() {
     </motion.div>
   )
 
+  const showCards = isMobile && cards
+  const ResultsContainer = isMobile ? 'div' : Card
+
   if (isError) {
     return (
       <div className="flex items-center justify-center h-64">
@@ -415,12 +506,27 @@ export function SuperAdminAggregators() {
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-4 md:space-y-8">
+      {isMobile && (
+        <MobileAggregatorToolbar
+          filters={{ status: filterStatus, source: filterSourcing }}
+          onApply={({ status, source }) => {
+            setFilterStatus(status)
+            setFilterSourcing(source)
+            setPage(1)
+          }}
+          sourcePicker={sourcePicker} sourceLabel={getSourcingLabel}
+          search={searchTerm} onSearch={setSearchTerm}
+          cards={cards} onViewChange={setCards}
+          onAdd={() => setIsAddDialogOpen(true)}
+          total={total} activeCount={activeCount} inactiveCount={inactiveCount}
+        />
+      )}
       <motion.div
         initial={{ opacity: 0, y: -20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5 }}
-        className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4"
+        className="hidden md:flex md:flex-row items-start md:items-center justify-between gap-4"
       >
         <div className="w-full md:w-auto">
           <h1 className="text-2xl md:text-3xl font-bold text-foreground">Aggregator Management</h1>
@@ -480,7 +586,7 @@ export function SuperAdminAggregators() {
       </motion.div>
 
       {/* Metrics Cards */}
-      {!isInactiveView && (
+      {!isMobile && !isInactiveView && (
         <>
           {isTableLoading ? (
             <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
@@ -525,8 +631,8 @@ export function SuperAdminAggregators() {
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.6, delay: 0.2 }}
       >
-        <Card className="bg-card border-border">
-          <CardHeader>
+        <ResultsContainer className={isMobile ? 'min-w-0' : 'bg-card border-border'}>
+          <CardHeader className="hidden md:flex">
             <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
               <div className="w-full md:w-auto">
                 <CardTitle className="text-foreground">
@@ -565,99 +671,11 @@ export function SuperAdminAggregators() {
                       align="end"
                       className="w-[300px] sm:w-[320px] p-0 bg-card border-border text-foreground"
                     >
-                      <Command className="bg-card text-foreground">
-                        <CommandInput
-                          placeholder="Search source, staff name or code..."
-                          className="h-9 text-xs"
-                        />
-                        <CommandList className="max-h-80">
-                          <CommandEmpty className="py-4 text-center text-xs text-muted-foreground">
-                            No matching source found.
-                          </CommandEmpty>
-                          <CommandGroup>
-                            <CommandItem
-                              value="ALL All Sources Sabhi"
-                              onSelect={() => {
-                                setFilterSourcing('ALL')
-                                setPage(1)
-                                setIsSourceOpen(false)
-                              }}
-                              className="text-xs cursor-pointer"
-                            >
-                              <Check
-                                className={`mr-2 h-3.5 w-3.5 ${
-                                  filterSourcing === 'ALL' ? 'opacity-100 text-primary' : 'opacity-0'
-                                }`}
-                              />
-                              All Sources (Sabhi)
-                            </CommandItem>
-                          </CommandGroup>
-                          <CommandSeparator />
-                          <CommandGroup heading="General">
-                            {[
-                              { value: 'UNASSIGNED', keywords: 'unassigned not assigned', label: '⚠️ Not Assigned (+ Assign)' },
-                              { value: 'DIRECT', keywords: 'direct signup', label: 'Direct Signup' },
-                              { value: 'AGGREGATOR', keywords: 'aggregator channel partner referral dsa', label: 'Channel Partner Referral' },
-                              { value: 'OMS', keywords: 'oms all sales staff', label: 'All Sales / OMS Staff' },
-                            ].map((opt) => (
-                              <CommandItem
-                                key={opt.value}
-                                value={`${opt.value} ${opt.keywords} ${opt.label}`}
-                                onSelect={() => {
-                                  setFilterSourcing(opt.value)
-                                  setPage(1)
-                                  setIsSourceOpen(false)
-                                }}
-                                className="text-xs cursor-pointer"
-                              >
-                                <Check
-                                  className={`mr-2 h-3.5 w-3.5 ${
-                                    filterSourcing === opt.value ? 'opacity-100 text-primary' : 'opacity-0'
-                                  }`}
-                                />
-                                {opt.label}
-                              </CommandItem>
-                            ))}
-                          </CommandGroup>
-                          {omsStaffList.length > 0 && (
-                            <>
-                              <CommandSeparator />
-                              <CommandGroup heading={`By OMS Staff Member (${omsStaffList.length})`}>
-                                {omsStaffList.map((emp) => {
-                                  const itemVal = `OMS:${emp.omsEmployeeId}`
-                                  const isSelected = filterSourcing === itemVal
-                                  return (
-                                    <CommandItem
-                                      key={emp._id}
-                                      value={`${emp.employeeName} ${emp.employeeCode || ''} ${emp.referralCode || ''} ${emp.omsEmployeeId}`}
-                                      onSelect={() => {
-                                        setFilterSourcing(itemVal)
-                                        setPage(1)
-                                        setIsSourceOpen(false)
-                                      }}
-                                      className="text-xs cursor-pointer flex items-center justify-between"
-                                    >
-                                      <div className="flex items-center min-w-0 flex-1">
-                                        <Check
-                                          className={`mr-2 h-3.5 w-3.5 shrink-0 ${
-                                            isSelected ? 'opacity-100 text-primary' : 'opacity-0'
-                                          }`}
-                                        />
-                                        <span className="truncate">👤 {emp.employeeName}</span>
-                                      </div>
-                                      {(emp.employeeCode || emp.referralCode) && (
-                                        <span className="ml-2 text-[10px] font-mono text-muted-foreground shrink-0">
-                                          {emp.employeeCode || emp.referralCode}
-                                        </span>
-                                      )}
-                                    </CommandItem>
-                                  )
-                                })}
-                              </CommandGroup>
-                            </>
-                          )}
-                        </CommandList>
-                      </Command>
+                      {sourcePicker(filterSourcing, value => {
+                        setFilterSourcing(value)
+                        setPage(1)
+                        setIsSourceOpen(false)
+                      })}
                     </PopoverContent>
                   </Popover>
 
@@ -691,11 +709,27 @@ export function SuperAdminAggregators() {
               </div>
             </div>
           </CardHeader>
-          <CardContent>
+          <CardContent className="min-w-0 max-md:p-0">
             <div ref={tableTopRef} />
             <div>
               {isTableLoading ? (
-                <TableSkeleton columns={11} rows={pageSize} />
+                isMobile ? <CardSkeleton headerLines={2} bodyHeight={200} /> : <TableSkeleton columns={11} rows={pageSize} />
+              ) : showCards ? (
+                <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,20rem),1fr))] gap-3">
+                  {filteredAggregators.map(partner => (
+                    <MobileAggregatorCard key={partner._id} partner={partner}
+                      applications={<ApplicationCountCell companyId={partner.companyId} companyName={partner.companyName} options={applicationOptions} />}
+                      payout={<PayoutSlabCell partner={partner} slabs={slabs} loading={loadingSlabs} editable={canEditSlabs} />}
+                      commission={formatCurrency(partner.totalCommissionEarned || 0)}
+                      joined={partner.createdAt ? joinDateFormat.format(new Date(partner.createdAt)) : '-'}
+                      onReferral={() => { setSelectedAggregatorForReferral(partner); setIsAssignReferralDialogOpen(true) }}
+                      onView={() => { setSelectedAggregator(partner); setIsViewDialogOpen(true) }}
+                      onEnableOms={() => { setSelectedAggregator(partner); setIsOmsDialogOpen(true) }}
+                      onDelete={() => handleReject(partner.user?._id)}
+                      onRestore={() => handleRestore(partner.user?._id)}
+                    />
+                  ))}
+                </div>
               ) : (
                 <AggregatorTableScroll key={JSON.stringify([page, pageSize, debouncedSearch, filterSourcing, filterStatus])}>
                   <div className="grid grid-cols-[minmax(170px,1.6fr)_132px_minmax(110px,1fr)_90px_94px_125px_124px_96px_94px_60px_136px] gap-2 py-4 px-4 bg-muted/50 rounded-t-lg font-medium text-muted-foreground text-sm">
@@ -1028,11 +1062,11 @@ export function SuperAdminAggregators() {
                 total={total}
                 onPageChange={handlePageChange}
                 onPageSizeChange={handlePageSizeChange}
-                className="mt-4"
+                className="mt-4 max-md:flex-wrap max-md:[&>div]:flex-wrap"
               />
             )}
           </CardContent>
-        </Card>
+        </ResultsContainer>
       </motion.div>
 
       {/* View Aggregator Dialog */}
