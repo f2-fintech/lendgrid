@@ -81,7 +81,7 @@ export const applicationsApi = {
    * Create new application
    */
   create: (payload: any) =>
-    gqlFetch({
+    gqlFetch<{ createApplication: { success: boolean; message: string; application?: { _id: string } | null } }>({
       query: `
         mutation CreateApplication($createApplicationInput: CreateApplicationDto!) {
           createApplication(createApplicationInput: $createApplicationInput) {

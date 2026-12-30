@@ -5,8 +5,6 @@ import { useSearchParams } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { useLoanProviders } from '@/hooks/use-loan-providers';
 import { normalizeApiUrl } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
-import { Users } from 'lucide-react';
 import MultiStepFormPage from '@/components/dashboard/aggregator/multi-step-application-form/MultiStepFormPage';
 
 function NewApplicationFormContent() {
@@ -39,30 +37,9 @@ function NewApplicationFormContent() {
         );
     }
 
-    const isOmsNonSales =
-        user?.source === 'oms' &&
-        user?.omsRole !== 'sales' &&
-        !user?.isSales;
-
-    if (isOmsNonSales && !partnerId && !companyId) {
-        return (
-            <div className="min-h-[50vh] flex flex-col items-center justify-center text-center p-6 bg-card border border-border/60 rounded-2xl max-w-lg mx-auto my-12 shadow-sm">
-                <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center mb-4 text-primary">
-                    <Users className="w-7 h-7" />
-                </div>
-                <h2 className="text-xl font-bold text-foreground mb-2">Partner Selection Required</h2>
-                <p className="text-sm text-muted-foreground mb-6 max-w-md">
-                    Non-sales staff cannot create direct self-applications. You can create applications for your onboarded Channel Partners from the <strong>Your Partners</strong> section.
-                </p>
-                <Button
-                    onClick={() => window.location.href = '/lendgrid-sales/partners'}
-                    className="gap-2"
-                >
-                    <Users className="w-4 h-4" />
-                    Go to Your Partners
-                </Button>
-            </div>
-        );
+    const directEmployee = role === 'lendgrid_sales' && !partnerId && !companyId;
+    if (directEmployee && (!Number.isSafeInteger(Number(user?.omsUserId)) || Number(user.omsUserId) <= 0)) {
+        return <p role="alert">Employee ID unavailable. Please sign in again.</p>;
     }
 
     // For aggregator_member, route requests through lendgrid-server proxy (NEXT_PUBLIC_API_BASE_URL).
@@ -75,14 +52,14 @@ function NewApplicationFormContent() {
         <MultiStepFormPage
             apiBaseUrl={apiBaseUrl}
             providers={providerList}
-            guestCompanyId={companyId}
+            guestCompanyId={directEmployee && !user?.isSales ? '101' : companyId}
             aggregatorProfileId={partnerId}
             partnerName={partnerName}
             guestIsOmsEnabled={role === 'lendgrid_sales' || !!partnerId}
             guestSource={role === 'lendgrid_sales' ? 'oms' : undefined}
             onSuccess={() => {
                 if (role === 'lendgrid_sales') {
-                    window.location.href = '/lendgrid-sales/partners';
+                    window.location.href = directEmployee && user?.isSales ? '/lendgrid-sales' : '/lendgrid-sales/partners';
                 } else {
                     window.location.href = '/aggregator/applications';
                 }

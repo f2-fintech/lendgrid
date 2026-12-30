@@ -22,6 +22,7 @@ import {
   ExternalLink,
   Database,
   Cake,
+  FilePlus2,
   GitBranch,
 } from "lucide-react";
 import Link from "next/link";
@@ -310,16 +311,20 @@ const navigationConfig = {
           icon: FileText,
         },
         {
+          title: "Create Application",
+          url: navigationPaths.lendgridSales.newApplication,
+          icon: FilePlus2,
+        },
+        {
           title: "Your Partners",
           url: navigationPaths.lendgridSales.partners,
           icon: Users,
         },
-        // Uncomment to enable the Customer Birthdays sidebar menu
-        // {
-        //   title: "Customer Birthdays",
-        //   url: navigationPaths.lendgridSales.birthdays,
-        //   icon: Cake,
-        // },
+        {
+          title: "Customer Birthdays",
+          url: navigationPaths.lendgridSales.birthdays,
+          icon: Cake,
+        },
       ],
     },
   ],
@@ -359,9 +364,7 @@ function AppSidebar({
         title: omsRoleLabel,
         items: group.items.filter(
           (item) =>
-            item.url !== navigationPaths.lendgridSales.dashboard &&
-            item.url !== navigationPaths.lendgridSales.birthdays &&
-            item.title !== "Applications"
+            item.url !== navigationPaths.lendgridSales.dashboard
         ),
       }));
     }
@@ -460,7 +463,7 @@ function AppSidebar({
                     // Precise active matching
                     const isActive =
                       pathname === item.url ||
-                      (item.url !== "/" && pathname.startsWith(item.url));
+                      (item.url !== "/" && item.url !== navigationPaths.lendgridSales.dashboard && pathname.startsWith(item.url));
                     return (
                       <SidebarMenuItem key={item.title}>
                         <SidebarMenuButton

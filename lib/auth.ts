@@ -58,7 +58,7 @@ export function useAuth(requiredRole?: AppRole | AppRole[]) {
 				const decodedRole = decoded?.role ? mapRole(decoded.role) : (isOms ? 'lendgrid_sales' : null)
 				if (decodedRole) setRole(decodedRole)
 
-				let fetchedRole = undefined;
+				let fetchedRole: AppRole | undefined;
 
 				// Bypass usersApi.profile for OMS staff as they don't exist in Lendgrid DB
 				if (isOms || decodedRole === 'lendgrid_sales') {
@@ -69,7 +69,7 @@ export function useAuth(requiredRole?: AppRole | AppRole[]) {
 						designation: decoded?.designation || '',
 						omsRole: rawRole,
 						isSales: rawRole === 'sales',
-						omsUserId: decoded?.id || decoded?.sub,
+						omsUserId: decoded?.id ?? decoded?.userId ?? decoded?.sub ?? decoded?.salesUserId ?? decoded?.user_id,
 						source: 'oms',
 					});
 					fetchedRole = 'lendgrid_sales';
