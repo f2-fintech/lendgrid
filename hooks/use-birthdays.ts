@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { birthdaysApi } from '@/lib/birthdays-api'
 import { queryKeys } from '@/lib/query-keys'
 import { useToast } from '@/hooks/use-toast'
@@ -8,21 +8,21 @@ import {
 } from '@/lib/api-types'
 
 export function useCustomerBirthdays(
-  enabled = true,
+  employeeId: string,
   month?: number,
   year?: number
 ) {
   return useQuery({
-    queryKey: queryKeys.birthdays.month(year, month),
+    queryKey: queryKeys.birthdays.month(employeeId, year, month),
     queryFn: () => birthdaysApi.getCustomerBirthdays(month, year),
     staleTime: 5 * 60 * 1000,
     refetchOnWindowFocus: false,
-    placeholderData: keepPreviousData,
-    enabled,
+    placeholderData: (previous, query) => query?.queryKey[1] === employeeId ? previous : undefined,
+    enabled: Boolean(employeeId),
   })
 }
 
-export function useMarkBirthdayWished() {
+export function useMarkBirthdayWished(employeeId: string) {
   const queryClient = useQueryClient()
   const { toast } = useToast()
 
@@ -31,7 +31,7 @@ export function useMarkBirthdayWished() {
       birthdaysApi.markBirthdayWished(input),
     onSuccess: (res, variables) => {
       queryClient.setQueriesData<CustomerBirthdaysResponse>(
-        { queryKey: queryKeys.birthdays.all },
+        { queryKey: queryKeys.birthdays.list(employeeId) },
         (prev) => {
           if (!prev) return prev
           const updatedData = prev.data.map((item) =>

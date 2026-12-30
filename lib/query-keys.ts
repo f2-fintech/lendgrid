@@ -183,9 +183,9 @@ export const queryKeys = {
     // Customer Birthdays (LendGrid Sales)
     birthdays: {
         all: ['birthdays'] as const,
-        list: () => [...queryKeys.birthdays.all, 'list'] as const,
-        month: (year?: number, month?: number) =>
-            [...queryKeys.birthdays.all, 'list', { year, month }] as const,
+        list: (employeeId: string) => [...queryKeys.birthdays.all, employeeId, 'list'] as const,
+        month: (employeeId: string, year?: number, month?: number) =>
+            [...queryKeys.birthdays.list(employeeId), { year, month }] as const,
     },
 
     // Super Admin Hierarchy Tree

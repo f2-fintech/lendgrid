@@ -237,18 +237,20 @@ function ListCard({
 /* ------------------------------- main view ------------------------------- */
 
 export function CustomerBirthdays() {
-  const { loading: authLoading } = useAuth(['lendgrid_sales'])
+  const { loading: authLoading, user, role } = useAuth('lendgrid_sales')
+  const employeeId = !authLoading && role === 'lendgrid_sales' && user?.source === 'oms'
+    ? String(user.omsUserId ?? '') : ''
   const today = useMemo(() => getIstToday(), [])
   const todayKey = dateKey(today.year, today.month, today.day)
 
   const [calendarYear, setCalendarYear] = useState(today.year)
   const [calendarMonth, setCalendarMonth] = useState(today.month)
   const { data, isLoading, isError, error, refetch } = useCustomerBirthdays(
-    !authLoading,
+    employeeId,
     calendarMonth + 1,
     calendarYear
   )
-  const markWishedMutation = useMarkBirthdayWished()
+  const markWishedMutation = useMarkBirthdayWished(employeeId)
   const [selectedKey, setSelectedKey] = useState(todayKey)
   const [searchTerm, setSearchTerm] = useState('')
   const [spotIndex, setSpotIndex] = useState(0)
@@ -375,6 +377,7 @@ export function CustomerBirthdays() {
     setSelectedCustomer(null)
   }
 
+  if (!authLoading && !employeeId) return null
   const loading = authLoading || isLoading
 
   return (
