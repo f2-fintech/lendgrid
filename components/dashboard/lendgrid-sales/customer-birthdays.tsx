@@ -97,22 +97,23 @@ function formatKeyLong(key: string): string {
 
 function statusDot(item: CustomerBirthdayItem): string {
   if (item.isWished) return 'bg-green-400'
-  if (item.bucket === 'TODAY') return 'bg-cyan-400'
-  if (item.bucket === 'UPCOMING') return 'bg-primary'
-  if (item.bucket === 'MISSED') return 'bg-yellow-400'
-  return 'bg-muted-foreground'
+  if (item.bucket === 'TODAY' || item.daysUntilBirthday === 0) return 'bg-cyan-400'
+  if (item.bucket === 'MISSED' || item.daysUntilBirthday < 0) return 'bg-yellow-400'
+  return 'bg-primary'
 }
 
 function getBucketBadge(item: CustomerBirthdayItem): { label: string; className: string } {
   if (item.isWished) return { label: 'Wished', className: 'bg-green-500/20 text-green-400 border-green-500/30' }
-  if (item.bucket === 'TODAY') return { label: 'Today', className: 'bg-cyan-500/20 text-cyan-400 border-cyan-500/30' }
-  if (item.bucket === 'UPCOMING') {
+  if (item.bucket === 'TODAY' || item.daysUntilBirthday === 0) {
+    return { label: 'Today', className: 'bg-cyan-500/20 text-cyan-400 border-cyan-500/30' }
+  }
+  if (item.bucket === 'UPCOMING' || item.daysUntilBirthday > 0) {
     const n = item.daysUntilBirthday
     return { label: `In ${n} ${n === 1 ? 'day' : 'days'}`, className: 'bg-primary/20 text-primary border-primary/30' }
   }
-  if (item.bucket === 'MISSED') {
+  if (item.bucket === 'MISSED' || item.daysUntilBirthday < 0) {
     const n = Math.abs(item.daysUntilBirthday)
-    return { label: `${n} ${n === 1 ? 'day' : 'days'} ago`, className: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30' }
+    return { label: `Missed · ${n} ${n === 1 ? 'day' : 'days'} ago`, className: 'bg-yellow-500/20 text-yellow-400 border-yellow-500/30' }
   }
   return { label: 'This month', className: 'bg-muted text-muted-foreground border-border' }
 }
@@ -151,17 +152,26 @@ function BirthdayRow({
   item,
   onWish,
   cta,
+  showStatusBadge = false,
 }: {
   item: CustomerBirthdayItem
   onWish: (c: CustomerBirthdayItem) => void
   cta: string
+  showStatusBadge?: boolean
 }) {
   const badge = getBucketBadge(item)
   return (
     <div className="flex items-center gap-3 rounded-lg border border-border/60 bg-background/50 p-2.5 hover:border-primary/40 transition-colors">
       <Avatar name={item.name} />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-foreground truncate">{cleanName(item.name)}</p>
+        <div className="flex items-center gap-2 min-w-0">
+          <p className="text-sm font-semibold text-foreground truncate">{cleanName(item.name)}</p>
+          {showStatusBadge && (
+            <Badge className={`border text-[10px] px-1.5 py-0 shrink-0 ${badge.className}`}>
+              {badge.label}
+            </Badge>
+          )}
+        </div>
         <p className="text-xs text-muted-foreground truncate">
           {formatDayMonth(item.dob)} · Turning {item.ageTurning}
         </p>
@@ -170,8 +180,13 @@ function BirthdayRow({
         <Button
           type="button"
           size="sm"
+          variant={item.isWished ? 'outline' : 'default'}
           onClick={() => onWish(item)}
-          className="h-8 px-3 text-xs bg-primary text-primary-foreground hover:bg-primary/90 shrink-0"
+          className={
+            item.isWished
+              ? 'h-8 px-3 text-xs border-border text-foreground hover:bg-muted shrink-0'
+              : 'h-8 px-3 text-xs bg-primary text-primary-foreground hover:bg-primary/90 shrink-0'
+          }
         >
           <MessageCircle className="w-3.5 h-3.5 mr-1.5" />
           {cta}
@@ -273,36 +288,46 @@ export function CustomerBirthdays() {
     )
   }, [items, searchTerm])
 
+  const selectedMonthPrefix = `${calendarYear}-${String(calendarMonth + 1).padStart(2, '0')}-`
+
+  // Scope top cards to the currently selected calendar month
+  const monthItems = useMemo(
+    () =>
+      searched.filter((i) => {
+        const key = getOccurrenceDateKey(i)
+        return key ? key.startsWith(selectedMonthPrefix) : false
+      }),
+    [searched, selectedMonthPrefix]
+  )
+
   // Today's birthdays (pending first, wished last)
   const todayAll = useMemo(
     () =>
-      searched
-        .filter((i) => i.bucket === 'TODAY')
+      monthItems
+        .filter((i) => i.bucket === 'TODAY' || i.daysUntilBirthday === 0)
         .sort((a, b) => Number(a.isWished) - Number(b.isWished)),
-    [searched]
+    [monthItems]
   )
   const upcoming = useMemo(
     () =>
-      searched
-        .filter((i) => i.bucket === 'UPCOMING' && !i.isWished)
+      monthItems
+        .filter((i) => i.daysUntilBirthday > 0 && !i.isWished)
         .sort((a, b) => a.daysUntilBirthday - b.daysUntilBirthday),
-    [searched]
+    [monthItems]
   )
   const missed = useMemo(
     () =>
-      searched
-        .filter((i) => i.bucket === 'MISSED' && !i.isWished)
+      monthItems
+        .filter((i) => i.daysUntilBirthday < 0 && !i.isWished)
         .sort((a, b) => b.daysUntilBirthday - a.daysUntilBirthday),
-    [searched]
+    [monthItems]
   )
 
-  // Spotlight: today's birthdays (even if wished), otherwise upcoming or first birthday in viewed month
+  // Spotlight: today's birthdays (even if wished), otherwise next upcoming / future birthday in selected month (never missed)
   const spotlightList =
     todayAll.length > 0
       ? todayAll
-      : upcoming.length > 0
-        ? upcoming.slice(0, 1)
-        : searched.slice(0, 1)
+      : upcoming.slice(0, 1)
   const spotlight = spotlightList[Math.min(spotIndex, Math.max(spotlightList.length - 1, 0))]
   const spotlightIsToday = todayAll.length > 0
 
@@ -434,15 +459,20 @@ export function CustomerBirthdays() {
               <Card className="relative overflow-hidden border-primary/30 bg-gradient-to-br from-primary/25 via-primary/10 to-card h-full flex flex-col">
                 <Cake className="absolute -right-6 -bottom-6 w-40 h-40 text-primary/10 pointer-events-none" />
                 <CardContent className="p-6 flex-1 flex flex-col items-center text-center relative">
-                  <p className="text-sm font-semibold text-foreground">
-                    {spotlight
-                      ? spotlightIsToday
-                        ? spotlight.isWished
-                          ? 'Birthday today · Wished'
-                          : 'Birthday today'
-                        : `Next birthday · ${formatDayMonth(spotlight.dob)}`
-                      : 'No birthdays to show'}
-                  </p>
+                  <div className="text-center">
+                    <p className="text-sm font-semibold text-foreground">
+                      {spotlight
+                        ? spotlightIsToday
+                          ? spotlight.isWished
+                            ? 'Birthday today · Wished'
+                            : 'Birthday today'
+                          : `Next birthday · ${formatDayMonth(spotlight.dob)}`
+                        : 'Next birthday'}
+                    </p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {calendarMeta.label}
+                    </p>
+                  </div>
 
                   {spotlight ? (
                     <>
@@ -513,9 +543,12 @@ export function CustomerBirthdays() {
                       )}
                     </>
                   ) : (
-                    <p className="mt-8 text-sm text-muted-foreground max-w-[220px]">
-                      Nothing pending right now. New birthdays will appear here as they approach.
-                    </p>
+                    <div className="flex-1 flex flex-col items-center justify-center text-center text-muted-foreground min-h-[170px]">
+                      <Cake className="w-8 h-8 mb-2 opacity-50" />
+                      <p className="text-sm max-w-[230px]">
+                        Nothing pending right now. New birthdays will appear here as they approach.
+                      </p>
+                    </div>
                   )}
 
                 </CardContent>
@@ -525,11 +558,11 @@ export function CustomerBirthdays() {
             {/* Upcoming */}
             <ListCard
               title="Upcoming birthdays"
-              description="Next 30 days"
+              description={calendarMeta.label}
               icon={CalendarDays}
               iconClass="bg-primary/15 text-primary"
               count={upcoming.length}
-              emptyText="No upcoming birthdays in the next 30 days"
+              emptyText={`No upcoming birthdays in ${calendarMeta.label}`}
             >
               {upcoming.map((c) => (
                 <BirthdayRow key={`${c.customerId}-${c.wishYear}`} item={c} onWish={openWishDialog} cta="Wish" />
@@ -539,11 +572,11 @@ export function CustomerBirthdays() {
             {/* Missed */}
             <ListCard
               title="Missed birthdays"
-              description="Last 7 days"
+              description={calendarMeta.label}
               icon={Clock}
               iconClass="bg-yellow-500/15 text-yellow-400"
               count={missed.length}
-              emptyText="Nothing missed. You're all caught up"
+              emptyText={`Nothing missed in ${calendarMeta.label}`}
             >
               {missed.map((c) => (
                 <BirthdayRow
@@ -697,7 +730,14 @@ export function CustomerBirthdays() {
                         key={`${c.customerId}-${c.wishYear}`}
                         item={c}
                         onWish={openWishDialog}
-                        cta={c.isWished ? 'Wish again' : c.bucket === 'MISSED' ? 'Belated wish' : 'Wish'}
+                        showStatusBadge
+                        cta={
+                          c.isWished
+                            ? 'Wish again'
+                            : c.bucket === 'MISSED' || c.daysUntilBirthday < 0
+                              ? 'Belated wish'
+                              : 'Wish'
+                        }
                       />
                     ))}
                   </div>
