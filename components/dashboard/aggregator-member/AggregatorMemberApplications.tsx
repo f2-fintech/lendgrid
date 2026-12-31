@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { PartnerCampaignBanner } from '@/components/common/PartnerCampaignBanner'
 import { ApplicationTicketsTabs } from '@/components/common/applications/ApplicationTicketsTabs'
 import { AggregatorApplications } from '@/components/common/applications/ApplicationsTab'
 import { TicketsTab } from '@/components/common/applications/TicketsTab'
@@ -15,6 +16,7 @@ export function AggregatorMemberApplications({ startDate, endDate }: AggregatorM
 
   return (
     <div className="space-y-6 w-full min-w-0 max-w-full">
+      <PartnerCampaignBanner />
       <ApplicationTicketsTabs
         activeTab={activeTab}
         onChange={setActiveTab}
