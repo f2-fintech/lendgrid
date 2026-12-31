@@ -26,7 +26,8 @@ export const navigationPaths = {
     omsReferrals: '/super-admin/oms-referrals',
     hierarchy: '/super-admin/hierarchy',
     deletionRequests: '/super-admin/deletion-requests',
-    dataUploads: '/super-admin/data'
+    dataUploads: '/super-admin/data',
+    campaigns: '/super-admin/notification'
   },
 
   aggregator: {

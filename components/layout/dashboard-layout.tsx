@@ -136,6 +136,11 @@ const navigationConfig = {
           url: navigationPaths.superAdmin.deletionRequests,
           icon: Trash2,
         },
+        {
+          title: "Partner Wishes",
+          url: navigationPaths.superAdmin.campaigns,
+          icon: Bell,
+        },
       ],
     },
     {

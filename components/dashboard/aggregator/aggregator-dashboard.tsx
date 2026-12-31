@@ -9,6 +9,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { ProfileCompletionBanner } from '@/components/ui/progressbar'
+import { PartnerCampaignBanner } from '@/components/common/PartnerCampaignBanner'
 import { useAuth } from '@/lib/auth'
 import { Button } from '@/components/ui/button'
 import { Tooltip as UITooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -412,6 +413,7 @@ export function AggregatorDashboard() {
 
   return (
     <div className="space-y-8">
+      <PartnerCampaignBanner partnerName={aggData?.companyName || userData?.username} />
       {/* Profile completion banner */}
       {profileCompletePct <= 100 && (
         <ProfileCompletionBanner
