@@ -29,8 +29,10 @@ import { useToast } from "@/hooks/use-toast";
 import { TablePagination } from "@/components/ui/pagination";
 import { TableSkeleton } from "@/components/ui/loading-skeleton";
 import { useDeletionRequests, useProcessDeletionRequest } from "@/hooks/use-users";
+import { useSuperAdminPermissions } from "@/lib/super-admin-permissions";
 
 export function DeletionRequestsTable() {
+  const { canDelete } = useSuperAdminPermissions();
   const [searchTerm, setSearchTerm] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -76,13 +78,14 @@ export function DeletionRequestsTable() {
   };
 
   const handleActionClick = (request: any, action: "APPROVE" | "REJECT") => {
+    if (!canDelete) return;
     setSelectedRequest(request);
     setConfirmAction(action);
     setIsConfirmOpen(true);
   };
 
   const handleConfirmSubmit = async () => {
-    if (!selectedRequest || !confirmAction) return;
+    if (!selectedRequest || !confirmAction || !canDelete) return;
 
     try {
       const response = await processRequest({
@@ -229,26 +232,30 @@ export function DeletionRequestsTable() {
                         <div className="col-span-1">
                           <div className="flex items-center justify-center gap-2">
                             {request.status === "PENDING" ? (
-                              <>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  className="h-8 w-8 p-0 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 rounded-full"
-                                  onClick={() => handleActionClick(request, "APPROVE")}
-                                  title="Approve Request"
-                                >
-                                  <CheckCircle className="w-5 h-5" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  className="h-8 w-8 p-0 text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-full"
-                                  onClick={() => handleActionClick(request, "REJECT")}
-                                  title="Reject Request"
-                                >
-                                  <XCircle className="w-5 h-5" />
-                                </Button>
-                              </>
+                              canDelete ? (
+                                <>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-8 w-8 p-0 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 rounded-full"
+                                    onClick={() => handleActionClick(request, "APPROVE")}
+                                    title="Approve Request"
+                                  >
+                                    <CheckCircle className="w-5 h-5" />
+                                  </Button>
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-8 w-8 p-0 text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-full"
+                                    onClick={() => handleActionClick(request, "REJECT")}
+                                    title="Reject Request"
+                                  >
+                                    <XCircle className="w-5 h-5" />
+                                  </Button>
+                                </>
+                              ) : (
+                                <span className="text-[11px] text-muted-foreground">View Only</span>
+                              )
                             ) : (
                               <span className="text-xs text-muted-foreground/60 italic">-</span>
                             )}

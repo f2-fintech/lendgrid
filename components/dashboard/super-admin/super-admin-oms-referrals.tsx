@@ -33,6 +33,7 @@ import {
 import { TablePagination } from "@/components/ui/pagination"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip"
 import { useToast } from "@/hooks/use-toast"
+import { useSuperAdminPermissions } from "@/lib/super-admin-permissions"
 import { useAllOmsReferrals } from "@/hooks/use-oms-referrals"
 import { OmsReferralItem } from "@/lib/oms-referral-api"
 import { capitalizeEachWord } from "@/lib/utils"
@@ -124,6 +125,7 @@ function MetricCard({
 
 export function SuperAdminOmsReferrals() {
   const { toast } = useToast()
+  const { canEditProfiles } = useSuperAdminPermissions()
   const [searchTerm, setSearchTerm] = useState("")
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const [page, setPage] = useState(1)
@@ -200,13 +202,15 @@ export function SuperAdminOmsReferrals() {
           </p>
         </div>
 
-        <Button
-          onClick={() => setIsGenerateDialogOpen(true)}
-          className="gap-2 shadow-sm font-semibold"
-        >
-          <UserPlus className="w-4 h-4" />
-          Generate Referral Code
-        </Button>
+        {canEditProfiles && (
+          <Button
+            onClick={() => setIsGenerateDialogOpen(true)}
+            className="gap-2 shadow-sm font-semibold"
+          >
+            <UserPlus className="w-4 h-4" />
+            Generate Referral Code
+          </Button>
+        )}
       </motion.div>
 
       {/* Metric Cards */}

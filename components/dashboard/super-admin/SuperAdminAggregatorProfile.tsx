@@ -46,6 +46,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useToast } from "@/hooks/use-toast"
 
 import { useAuth } from "@/lib/auth"
+import { useSuperAdminPermissions } from "@/lib/super-admin-permissions"
 import { useProfile, useUpdateUser } from "@/hooks/use-users"
 import {
     useAggregator,
@@ -182,7 +183,7 @@ const getKycStatusIcon = (status?: string) => {
 }
 
 //  TAB 1: PROFILE & CONTACT
-function ProfileAndContactTab() {
+function ProfileAndContactTab({ canEditProfiles = true }: { canEditProfiles?: boolean }) {
     const { register, setValue, watch, formState: { errors }, trigger } = useFormContext<RootForm>()
     const [previewUrl, setPreviewUrl] = useState<string | null>(null)
     const fileInputRef = useRef<HTMLInputElement>(null)
@@ -240,41 +241,48 @@ function ProfileAndContactTab() {
                     </div>
 
                     <div>
-                        <input
-                            ref={fileInputRef}
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={async (e) => {
-                                const file = e.target.files?.[0]
-                                if (!file) return
+                        {canEditProfiles && (
+                            <>
+                                <input
+                                    ref={fileInputRef}
+                                    type="file"
+                                    accept="image/*"
+                                    className="hidden"
+                                    onChange={async (e) => {
+                                        const file = e.target.files?.[0]
+                                        if (!file) return
 
-                                if (file.size > 2 * 1024 * 1024) {
-                                    console.error("File exceeds 2MB")
-                                    return
-                                }
+                                        if (file.size > 2 * 1024 * 1024) {
+                                            console.error("File exceeds 2MB")
+                                            return
+                                        }
 
-                                const localPreview = URL.createObjectURL(file)
-                                setPreviewUrl(localPreview)
+                                        const localPreview = URL.createObjectURL(file)
+                                        setPreviewUrl(localPreview)
 
-                                try {
-                                    const url = await uploadToS3(file, `profiles/${watch("profile.userId") || 'new'}/${Date.now()}-${file.name}`)
-                                    setValue("profile.photoUrl", url, { shouldValidate: true, shouldDirty: true })
-                                } catch (err) {
-                                    console.error("Upload failed", err)
-                                }
-                            }}
-                        />
-                        <Button
-                            variant="outline"
-                            className="border-border text-foreground hover:bg-card"
-                            onClick={() => fileInputRef.current?.click()}
-                            type="button"
-                        >
-                            <Upload className="w-4 h-4 mr-2" />
-                            {uploadButtonLabel}
-                        </Button>
-                        <p className="text-muted-foreground text-sm mt-2">JPG, PNG or GIF. Max size 2MB.</p>
+                                        try {
+                                            const url = await uploadToS3(file, `profiles/${watch("profile.userId") || 'new'}/${Date.now()}-${file.name}`)
+                                            setValue("profile.photoUrl", url, { shouldValidate: true, shouldDirty: true })
+                                        } catch (err) {
+                                            console.error("Upload failed", err)
+                                        }
+                                    }}
+                                />
+                                <Button
+                                    variant="outline"
+                                    className="border-border text-foreground hover:bg-card"
+                                    onClick={() => fileInputRef.current?.click()}
+                                    type="button"
+                                >
+                                    <Upload className="w-4 h-4 mr-2" />
+                                    {uploadButtonLabel}
+                                </Button>
+                                <p className="text-muted-foreground text-sm mt-2">JPG, PNG or GIF. Max size 2MB.</p>
+                            </>
+                        )}
+                        {!canEditProfiles && (
+                            <p className="text-muted-foreground text-sm">Profile photo is read-only.</p>
+                        )}
                     </div>
                     <div className="ml-auto">
                         <Badge className={`${getStatusColor(profileStatus)} border px-4 py-1.5 text-sm font-semibold`}>
@@ -284,7 +292,7 @@ function ProfileAndContactTab() {
                 </div>
 
                 {/* Name & Email */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <fieldset disabled={!canEditProfiles} className="grid grid-cols-1 md:grid-cols-2 gap-6 disabled:opacity-75">
                     <div className="space-y-2">
                         <Label htmlFor="firstName" className="text-foreground">First Name *</Label>
                         <Input
@@ -336,14 +344,14 @@ function ProfileAndContactTab() {
                         />
                         {errors.profile?.contact && <p className="text-red-400 text-sm">{errors.profile.contact.message}</p>}
                     </div>
-                </div>
+                </fieldset>
             </CardContent>
         </Card>
     )
 }
 
 //  TAB 2: BUSINESS & STATUTORY DETAILS
-function BusinessDetailsTab() {
+function BusinessDetailsTab({ canEditProfiles = true }: { canEditProfiles?: boolean }) {
     const { register, setValue, trigger, watch, formState: { errors } } = useFormContext<RootForm>()
     const businessType = watch("business.businessType")
     const rank = watch("business.rank")
@@ -355,7 +363,7 @@ function BusinessDetailsTab() {
     const [newLenderPercent, setNewLenderPercent] = useState("")
 
     return (
-        <div className="space-y-6">
+        <fieldset disabled={!canEditProfiles} className="space-y-6 disabled:opacity-80">
             {/* Company Information */}
             <Card className="bg-background/50 border-border">
                 <CardHeader>
@@ -383,6 +391,7 @@ function BusinessDetailsTab() {
                         <div className="space-y-2">
                             <Label className="text-foreground font-medium">Company Rank *</Label>
                             <Select
+                                disabled={!canEditProfiles}
                                 value={rank || ""}
                                 onValueChange={(value) =>
                                     setValue("business.rank", value as ApplicableFor, { shouldValidate: true })
@@ -419,6 +428,7 @@ function BusinessDetailsTab() {
                         <div className="space-y-2">
                             <Label className="text-foreground font-medium">Aggregator Type *</Label>
                             <Select
+                                disabled={!canEditProfiles}
                                 value={watch("business.aggregatorType") || ""}
                                 onValueChange={(value) =>
                                     setValue("business.aggregatorType", value as AggregatorType, { shouldValidate: true })
@@ -449,6 +459,7 @@ function BusinessDetailsTab() {
                         <div className="space-y-2">
                             <Label className="text-foreground font-medium">Business Type *</Label>
                             <Select
+                                disabled={!canEditProfiles}
                                 value={businessType || ""}
                                 onValueChange={(value) =>
                                     setValue("business.businessType", value as BusinessType, { shouldValidate: true })
@@ -632,20 +643,23 @@ function BusinessDetailsTab() {
                                                 className="bg-card border-border text-foreground w-24 h-8 text-sm"
                                             />
                                             <span className="text-muted-foreground text-sm">%</span>
-                                            <button
-                                                type="button"
-                                                onClick={() => setValue("business.lenderCommissions", lenderCommissions.filter((_, i) => i !== idx), { shouldDirty: true })}
-                                                className="p-1 rounded hover:bg-red-500/20 text-red-400 transition-colors"
-                                            >
-                                                <Trash2 className="w-3.5 h-3.5" />
-                                            </button>
+                                            {canEditProfiles && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setValue("business.lenderCommissions", lenderCommissions.filter((_, i) => i !== idx), { shouldDirty: true })}
+                                                    className="p-1 rounded hover:bg-red-500/20 text-red-400 transition-colors"
+                                                >
+                                                    <Trash2 className="w-3.5 h-3.5" />
+                                                </button>
+                                            )}
                                         </div>
                                     ))}
                                 </div>
                             )}
 
                             {/* Add new lender commission */}
-                            <div className="flex items-end gap-2">
+                            {canEditProfiles && (
+                                <div className="flex items-end gap-2">
                                 <div className="flex-1 space-y-1">
                                     <Label className="text-muted-foreground text-xs">Lender Name</Label>
                                     <Input
@@ -686,7 +700,8 @@ function BusinessDetailsTab() {
                                 >
                                     <Plus className="w-4 h-4 mr-1" /> Add
                                 </Button>
-                            </div>
+                                </div>
+                            )}
                         </div>
                     )}
                 </CardContent>
@@ -780,7 +795,7 @@ function BusinessDetailsTab() {
                     </div>
                 </CardContent>
             </Card>
-        </div>
+        </fieldset>
     )
 }
 
@@ -792,6 +807,7 @@ interface DocumentUploadFieldProps {
     onFileSelect: (url: string) => void;
     onRemove: () => void;
     acceptTypes?: string;
+    readOnly?: boolean;
 }
 
 function DocumentUploadField({
@@ -800,7 +816,8 @@ function DocumentUploadField({
     currentValue,
     onFileSelect,
     onRemove,
-    acceptTypes = "image/*"
+    acceptTypes = "image/*",
+    readOnly = false,
 }: DocumentUploadFieldProps) {
     const { toast } = useToast();
     const fileInputRef = useRef<HTMLInputElement>(null);
@@ -878,6 +895,7 @@ function DocumentUploadField({
     };
 
     const handleBoxClick = () => {
+        if (readOnly) return;
         if (!hasContent && !isUploading) {
             fileInputRef.current?.click();
         }
@@ -906,17 +924,18 @@ function DocumentUploadField({
             {!hasContent ? (
                 // EMPTY STATE - Click to upload
                 <div
-                    className="border-2 border-dashed border-border rounded-lg p-6 text-center hover:border-gold transition-colors cursor-pointer"
+                    className={`border-2 border-dashed border-border rounded-lg p-6 text-center transition-colors ${readOnly ? "opacity-60 cursor-not-allowed" : "hover:border-gold cursor-pointer"}`}
                     onClick={handleBoxClick}
                 >
                     <Upload className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
-                    <p className="text-sm text-muted-foreground">Click to upload</p>
-                    <p className="text-xs text-gray-500 mt-1">Max Size 2MB</p>
+                    <p className="text-sm text-muted-foreground">{readOnly ? "Not uploaded" : "Click to upload"}</p>
+                    {!readOnly && <p className="text-xs text-gray-500 mt-1">Max Size 2MB</p>}
                     <input
                         ref={fileInputRef}
                         type="file"
                         accept={acceptTypes}
                         onChange={handleFileChange}
+                        disabled={readOnly}
                         className="hidden"
                     />
                 </div>
@@ -965,7 +984,7 @@ function DocumentUploadField({
                     )}
 
                     {/* Remove button for uploaded document */}
-                    {!isUploading && (
+                    {!isUploading && !readOnly && (
                         <div className="absolute top-2 right-2 z-20">
                             <button
                                 type="button"
@@ -984,7 +1003,7 @@ function DocumentUploadField({
 }
 
 // TAB 3: BANKING, KYC & DOCUMENTS
-function BankingKycDocumentsTab({ hasRegisteredBusiness = true }: { hasRegisteredBusiness?: boolean }) {
+function BankingKycDocumentsTab({ hasRegisteredBusiness = true, canEditProfiles = true }: { hasRegisteredBusiness?: boolean; canEditProfiles?: boolean }) {
     const { register, formState: { errors }, setValue, trigger, watch } = useFormContext<RootForm>()
     const { user } = useAuth()    // Get current user
     const kycStatus = watch("bankAndKyc.kycStatus")
@@ -1004,7 +1023,7 @@ function BankingKycDocumentsTab({ hasRegisteredBusiness = true }: { hasRegistere
                     <CardDescription className="text-muted-foreground">Bank account for commission payouts</CardDescription>
                 </CardHeader>
                 <CardContent>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <fieldset disabled={!canEditProfiles} className="grid grid-cols-1 md:grid-cols-2 gap-6 disabled:opacity-75">
                         <div className="space-y-2">
                             <Label htmlFor="accountHolderName" className="text-foreground">Account Holder Name</Label>
                             <Input id="accountHolderName" {...register("bankAndKyc.accountHolderName")} className="bg-card border-border text-foreground" placeholder="As per bank" />
@@ -1027,7 +1046,7 @@ function BankingKycDocumentsTab({ hasRegisteredBusiness = true }: { hasRegistere
                             <Label htmlFor="bankName" className="text-foreground">Bank Name</Label>
                             <Input id="bankName" {...register("bankAndKyc.bankName")} className="bg-card border-border text-foreground" placeholder="Bank name" />
                         </div>
-                    </div>
+                    </fieldset>
                     <div className="mt-6">
                         <DocumentUploadField
                             label="Bank Passbook / Blank Cheque"
@@ -1036,6 +1055,7 @@ function BankingKycDocumentsTab({ hasRegisteredBusiness = true }: { hasRegistere
                             onFileSelect={(url) => setValue("documents.cancelledCheque", url, { shouldDirty: true, shouldValidate: true })}
                             onRemove={() => setValue("documents.cancelledCheque", "", { shouldDirty: true, shouldValidate: true })}
                             acceptTypes="image/*,application/pdf"
+                            readOnly={!canEditProfiles}
                         />
                     </div>
                 </CardContent>
@@ -1172,6 +1192,7 @@ function BankingKycDocumentsTab({ hasRegisteredBusiness = true }: { hasRegistere
                                 currentValue={watch("documents.aadhaarFront")}
                                 onFileSelect={(url) => setValue("documents.aadhaarFront", url, { shouldDirty: true, shouldValidate: true })}
                                 onRemove={() => setValue("documents.aadhaarFront", "")}
+                                readOnly={!canEditProfiles}
                             />
                             <DocumentUploadField
                                 label="Aadhaar Card - Back"
@@ -1179,6 +1200,7 @@ function BankingKycDocumentsTab({ hasRegisteredBusiness = true }: { hasRegistere
                                 currentValue={watch("documents.aadhaarBack")}
                                 onFileSelect={(url) => setValue("documents.aadhaarBack", url, { shouldDirty: true, shouldValidate: true })}
                                 onRemove={() => setValue("documents.aadhaarBack", "")}
+                                readOnly={!canEditProfiles}
                             />
                             <DocumentUploadField
                                 label="PAN Card"
@@ -1186,6 +1208,7 @@ function BankingKycDocumentsTab({ hasRegisteredBusiness = true }: { hasRegistere
                                 currentValue={watch("documents.panCard")}
                                 onFileSelect={(url) => setValue("documents.panCard", url, { shouldDirty: true, shouldValidate: true })}
                                 onRemove={() => setValue("documents.panCard", "")}
+                                readOnly={!canEditProfiles}
                             />
                             <DocumentUploadField
                                 label="Address Proof"
@@ -1194,6 +1217,7 @@ function BankingKycDocumentsTab({ hasRegisteredBusiness = true }: { hasRegistere
                                 onFileSelect={(url) => setValue("documents.addressProof", url, { shouldDirty: true, shouldValidate: true })}
                                 onRemove={() => setValue("documents.addressProof", "")}
                                 acceptTypes="image/*,application/pdf"
+                                readOnly={!canEditProfiles}
                             />
                         </div>
                     </div>
@@ -1209,6 +1233,7 @@ function BankingKycDocumentsTab({ hasRegisteredBusiness = true }: { hasRegistere
                                     onFileSelect={(url) => setValue("documents.gstCertificate", url, { shouldDirty: true, shouldValidate: true })}
                                     onRemove={() => setValue("documents.gstCertificate", "")}
                                     acceptTypes="image/*,application/pdf"
+                                    readOnly={!canEditProfiles}
                                 />
                             </div>
                         </div>
@@ -1227,6 +1252,7 @@ export function AggregatorProfilePage({ id }: { id: string }) {
     const updateUserHook = useUpdateUser()
     const updateAggHook = useUpdateAggregatorProfile()
     const { toast } = useToast()
+    const { isRestricted, canEditProfiles, canApproveKyc } = useSuperAdminPermissions()
 
     const requestedTab = useSearchParams().get("tab")
     const [activeTab, setActiveTab] = useState<"profile" | "business" | "banking">(
@@ -1391,7 +1417,66 @@ export function AggregatorProfilePage({ id }: { id: string }) {
         }
     }, [isFreelance, activeTab]);
 
+    const onSaveKycOnly = async () => {
+        if (!canApproveKyc) return
+        setIsSaving(true)
+        try {
+            const values = methods.getValues()
+            const targetAggId =
+                values.business?.id ||
+                aggData?._id ||
+                (aggData as any)?.id ||
+                id
+
+            if (!targetAggId) {
+                toast({
+                    title: "Error",
+                    description: "Aggregator profile ID not found. Please refresh and try again.",
+                    variant: "destructive",
+                })
+                return
+            }
+
+            const rawKycStatus = values.bankAndKyc?.kycStatus?.toString().trim().toUpperCase()
+            const validKycStatus = rawKycStatus && ["APPROVED", "PENDING", "REJECTED", "RESUBMIT", "UNDER_REVIEW"].includes(rawKycStatus)
+                ? (rawKycStatus as KYCStatus)
+                : undefined
+
+            const kycPayload: any = {
+                id: targetAggId,
+                kycStatus: validKycStatus,
+                kycRejectionReason: values.bankAndKyc?.kycRejectionReason?.trim() || undefined,
+                kycApprovedAt:
+                    values.bankAndKyc?.kycApprovedAt && values.bankAndKyc.kycApprovedAt.trim() !== ""
+                        ? values.bankAndKyc.kycApprovedAt
+                        : undefined,
+                kycApprovedBy:
+                    values.bankAndKyc?.kycApprovedBy && /^[a-fA-F0-9]{24}$/.test(values.bankAndKyc.kycApprovedBy)
+                        ? values.bankAndKyc.kycApprovedBy
+                        : undefined,
+            }
+            await updateAggHook.mutateAsync(kycPayload)
+
+            toast({
+                title: "KYC Updated",
+                description: `KYC status saved as ${validKycStatus || "updated"}.`,
+            })
+        } catch (error: any) {
+            toast({
+                title: "Error",
+                description: error?.message || "Failed to update KYC status",
+                variant: "destructive",
+            })
+        } finally {
+            setIsSaving(false)
+        }
+    }
+
     const onSaveAll = handleSubmit(async (values) => {
+        if (!canEditProfiles) {
+            await onSaveKycOnly()
+            return
+        }
         setIsSaving(true)
         try {
             // Determine User ID with fallbacks
@@ -1578,21 +1663,45 @@ export function AggregatorProfilePage({ id }: { id: string }) {
                         showAction={profileCompletePct < 100}
                     />
                 )}
+                {isRestricted && (
+                    <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200 flex items-center gap-2.5">
+                        <AlertCircle className="w-4 h-4 text-amber-400 shrink-0" />
+                        <span>
+                            <strong>KYC Review Mode:</strong> Profile, business, banking &amp; documents are view-only. You can approve or reject KYC under the <strong>Banking &amp; KYC</strong> tab.
+                        </span>
+                    </div>
+                )}
+
                 <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="flex justify-between items-center">
                     <div>
-                        <h1 className="text-3xl font-bold text-foreground">Aggregator Settings</h1>
-                        <p className="text-muted-foreground mt-1">Manage your profile, business details, and documents</p>
+                        <h1 className="text-3xl font-bold text-foreground">
+                            {isRestricted ? "Partner KYC Review" : "Aggregator Settings"}
+                        </h1>
+                        <p className="text-muted-foreground mt-1">
+                            {isRestricted
+                                ? "Inspect partner profile & documents, and approve or reject KYC"
+                                : "Manage your profile, business details, and documents"}
+                        </p>
                     </div>
 
-                    <Button className="bg-gradient-to-r from-blue to-cyan-500 text-dark hover:from-blue-600 hover:to-cyan-700" onClick={async () => {
-                        const ok = await trigger()
-                        if (!ok) {
-                            toast({ title: "Validation failed", description: "Please check all required fields", variant: "destructive" })
-                            return
-                        }
-                        await onSaveAll()
-                    }} disabled={!allTabsVisited || isSaving}>
-                        <Save className="w-5 h-5 mr-2" />{isSaving ? "Saving..." : "Save Changes"}
+                    <Button
+                        className="bg-gradient-to-r from-blue to-cyan-500 text-dark hover:from-blue-600 hover:to-cyan-700"
+                        onClick={async () => {
+                            if (!canEditProfiles) {
+                                await onSaveKycOnly()
+                                return
+                            }
+                            const ok = await trigger()
+                            if (!ok) {
+                                toast({ title: "Validation failed", description: "Please check all required fields", variant: "destructive" })
+                                return
+                            }
+                            await onSaveAll()
+                        }}
+                        disabled={(!allTabsVisited && canEditProfiles) || isSaving}
+                    >
+                        <Save className="w-5 h-5 mr-2" />
+                        {isSaving ? "Saving..." : canEditProfiles ? "Save Changes" : "Save KYC Status"}
                     </Button>
                 </motion.div>
 
@@ -1611,9 +1720,9 @@ export function AggregatorProfilePage({ id }: { id: string }) {
                         </TabsTrigger>
                     </TabsList>
 
-                    <TabsContent value="profile"><ProfileAndContactTab /></TabsContent>
-                    {!isFreelance && <TabsContent value="business"><BusinessDetailsTab /></TabsContent>}
-                    <TabsContent value="banking"><BankingKycDocumentsTab hasRegisteredBusiness={!isFreelance} /></TabsContent>
+                    <TabsContent value="profile"><ProfileAndContactTab canEditProfiles={canEditProfiles} /></TabsContent>
+                    {!isFreelance && <TabsContent value="business"><BusinessDetailsTab canEditProfiles={canEditProfiles} /></TabsContent>}
+                    <TabsContent value="banking"><BankingKycDocumentsTab hasRegisteredBusiness={!isFreelance} canEditProfiles={canEditProfiles} /></TabsContent>
                 </Tabs>
             </div>
         </FormProvider>

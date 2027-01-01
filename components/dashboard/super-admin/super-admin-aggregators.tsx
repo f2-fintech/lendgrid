@@ -54,6 +54,7 @@ import {
 } from "@/components/ui/command"
 
 import { useAuth } from '@/lib/auth'
+import { useSuperAdminPermissions } from '@/lib/super-admin-permissions'
 import { useCommissionRules } from '@/hooks/use-commissions'
 import { AggregatorType, RuleStatus } from '@/lib/api-types'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -124,8 +125,9 @@ export function SuperAdminAggregators() {
   const { mutate: updateUserStatus } = useUpdateUser()
   const updateAggHook = useUpdateAggregatorProfile()
   const { role } = useAuth()
+  const { canDelete, canEditProfiles, canEditSlabs: permCanEditSlabs } = useSuperAdminPermissions()
   const applicationOptions = useAdminApplicationOptions(role === 'super_admin')
-  const canEditSlabs = role === 'super_admin'
+  const canEditSlabs = role === 'super_admin' && permCanEditSlabs
   const { data: payoutRules, isLoading: loadingSlabs } = useCommissionRules({
     limit: 100,
     filters: { status: RuleStatus.ACTIVE, aggregatorType: AggregatorType.CHANNEL_PARTNER, productType: 'Payout Slab' },
@@ -394,7 +396,7 @@ export function SuperAdminAggregators() {
   const lastLogin = typeof rawLastLogin === 'string' ? rawLastLogin : null
 
   const handleApprove = (userId: string | undefined) => {
-    if (!userId) return
+    if (!userId || !canEditProfiles) return
     updateUserStatus(
       { id: userId, status: 'ACTIVE' },
       {
@@ -417,7 +419,7 @@ export function SuperAdminAggregators() {
   }
 
   const handleRestore = (userId: string | undefined) => {
-    if (!userId) return
+    if (!userId || !canEditProfiles) return
     updateUserStatus(
       { id: userId, status: 'ACTIVE' },
       {
@@ -440,7 +442,7 @@ export function SuperAdminAggregators() {
   }
 
   const handleReject = (userId: string | undefined) => {
-    if (!userId) return
+    if (!userId || !canDelete) return
     updateUserStatus(
       { id: userId, status: 'INACTIVE' },
       {
@@ -518,6 +520,7 @@ export function SuperAdminAggregators() {
           sourcePicker={sourcePicker} sourceLabel={getSourcingLabel}
           search={searchTerm} onSearch={setSearchTerm}
           cards={cards} onViewChange={setCards}
+          canAdd={canEditProfiles}
           onAdd={() => setIsAddDialogOpen(true)}
           total={total} activeCount={activeCount} inactiveCount={inactiveCount}
         />
@@ -539,7 +542,7 @@ export function SuperAdminAggregators() {
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto mt-2 md:mt-0">
-          {!isInactiveView && (
+          {!isInactiveView && canEditProfiles && (
             <Button
               className="bg-primary hover:bg-primary/90 text-primary-foreground"
               onClick={() => setIsAddDialogOpen(true)}
@@ -722,9 +725,19 @@ export function SuperAdminAggregators() {
                       payout={<PayoutSlabCell partner={partner} slabs={slabs} loading={loadingSlabs} editable={canEditSlabs} />}
                       commission={formatCurrency(partner.totalCommissionEarned || 0)}
                       joined={partner.createdAt ? joinDateFormat.format(new Date(partner.createdAt)) : '-'}
-                      onReferral={() => { setSelectedAggregatorForReferral(partner); setIsAssignReferralDialogOpen(true) }}
+                      onReferral={() => {
+                        if (!canEditProfiles) return
+                        setSelectedAggregatorForReferral(partner)
+                        setIsAssignReferralDialogOpen(true)
+                      }}
                       onView={() => { setSelectedAggregator(partner); setIsViewDialogOpen(true) }}
-                      onEnableOms={() => { setSelectedAggregator(partner); setIsOmsDialogOpen(true) }}
+                      onEnableOms={() => {
+                        if (!canEditProfiles) return
+                        setSelectedAggregator(partner)
+                        setIsOmsDialogOpen(true)
+                      }}
+                      canDelete={canDelete}
+                      canEditProfiles={canEditProfiles}
                       onDelete={() => handleReject(partner.user?._id)}
                       onRestore={() => handleRestore(partner.user?._id)}
                     />
@@ -783,11 +796,13 @@ export function SuperAdminAggregators() {
                               <TooltipTrigger asChild>
                                 <button
                                   type="button"
+                                  disabled={!canEditProfiles}
                                   onClick={() => {
+                                    if (!canEditProfiles) return
                                     setSelectedAggregatorForReferral(aggregator)
                                     setIsAssignReferralDialogOpen(true)
                                   }}
-                                  className="text-left group inline-flex max-w-full"
+                                  className={`text-left group inline-flex max-w-full ${!canEditProfiles ? 'cursor-default' : ''}`}
                                 >
                                   <Badge className="bg-purple-500/20 text-purple-400 border border-purple-500/30 hover:bg-purple-500/30 transition-all text-[10px] px-2 py-0.5 cursor-pointer flex items-center gap-1 font-medium max-w-full">
                                     <UserCheck className="w-3 h-3 flex-shrink-0" />
@@ -811,11 +826,13 @@ export function SuperAdminAggregators() {
                               <TooltipTrigger asChild>
                                 <button
                                   type="button"
+                                  disabled={!canEditProfiles}
                                   onClick={() => {
+                                    if (!canEditProfiles) return
                                     setSelectedAggregatorForReferral(aggregator)
                                     setIsAssignReferralDialogOpen(true)
                                   }}
-                                  className="text-left group inline-flex max-w-full"
+                                  className={`text-left group inline-flex max-w-full ${!canEditProfiles ? 'cursor-default' : ''}`}
                                 >
                                   <Badge className="bg-blue-500/20 text-blue-400 border border-blue-500/30 hover:bg-blue-500/30 transition-all text-[10px] px-2 py-0.5 cursor-pointer flex items-center gap-1 font-medium max-w-full">
                                     <Building className="w-3 h-3 flex-shrink-0" />
@@ -837,21 +854,27 @@ export function SuperAdminAggregators() {
                           ) : (
                             <Tooltip>
                               <TooltipTrigger asChild>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setSelectedAggregatorForReferral(aggregator)
-                                    setIsAssignReferralDialogOpen(true)
-                                  }}
-                                  className="text-[11px] text-muted-foreground hover:text-primary transition-colors inline-flex items-center gap-1 py-0.5 px-2 rounded hover:bg-muted/40 border border-dashed border-border"
-                                >
-                                  <Plus className="w-3 h-3" />
-                                  <span>Assign</span>
-                                </button>
+                                {canEditProfiles ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedAggregatorForReferral(aggregator)
+                                      setIsAssignReferralDialogOpen(true)
+                                    }}
+                                    className="text-[11px] text-muted-foreground hover:text-primary transition-colors inline-flex items-center gap-1 py-0.5 px-2 rounded hover:bg-muted/40 border border-dashed border-border"
+                                  >
+                                    <Plus className="w-3 h-3" />
+                                    <span>Assign</span>
+                                  </button>
+                                ) : (
+                                  <span className="text-[11px] text-muted-foreground">Unassigned</span>
+                                )}
                               </TooltipTrigger>
                               <TooltipContent>
                                 <p>No referral source assigned.</p>
-                                <p className="text-xs text-muted-foreground">Click to assign an OMS Staff or Referring Partner.</p>
+                                {canEditProfiles && (
+                                  <p className="text-xs text-muted-foreground">Click to assign an OMS Staff or Referring Partner.</p>
+                                )}
                               </TooltipContent>
                             </Tooltip>
                           )}
@@ -913,17 +936,19 @@ export function SuperAdminAggregators() {
                             <Tooltip>
                               <TooltipTrigger asChild>
                                 <button
+                                  disabled={!canEditProfiles}
                                   onClick={() => {
+                                    if (!canEditProfiles) return
                                     setSelectedAggregator(aggregator)
                                     setIsOmsDialogOpen(true)
                                   }}
-                                  className="flex items-center justify-center w-10 h-10 rounded-lg bg-orange-500/20 border border-orange-500/30 hover:bg-orange-500/30 transition-all"
+                                  className={`flex items-center justify-center w-10 h-10 rounded-lg bg-orange-500/20 border border-orange-500/30 transition-all ${canEditProfiles ? 'hover:bg-orange-500/30' : 'opacity-70 cursor-default'}`}
                                 >
                                   <XCircle className="w-5 h-5 text-orange-400" />
                                 </button>
                               </TooltipTrigger>
                               <TooltipContent>
-                                <p>Click to Enable OMS</p>
+                                <p>{canEditProfiles ? 'Click to Enable OMS' : 'OMS Disabled (Super Admin Only)'}</p>
                               </TooltipContent>
                             </Tooltip>
                           )}
@@ -931,22 +956,25 @@ export function SuperAdminAggregators() {
                         <div>
                           <div className="flex items-center justify-center gap-2">
                             {aggregator.user?.status === 'INACTIVE' ? (
-                              // Restore button for deleted aggregators
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="text-green-400 hover:text-foreground hover:bg-green-600/20 rounded-lg"
-                                    onClick={() => handleRestore(aggregator.user?._id)}
-                                  >
-                                    <CheckCircle className="w-4 h-4" />
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>
-                                  <p>Restore Aggregator</p>
-                                </TooltipContent>
-                              </Tooltip>
+                              canEditProfiles ? (
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="text-green-400 hover:text-foreground hover:bg-green-600/20 rounded-lg"
+                                      onClick={() => handleRestore(aggregator.user?._id)}
+                                    >
+                                      <CheckCircle className="w-4 h-4" />
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    <p>Restore Aggregator</p>
+                                  </TooltipContent>
+                                </Tooltip>
+                              ) : (
+                                <Badge variant="outline" className="text-[10px]">Inactive</Badge>
+                              )
                             ) : (
                               // Normal actions for active aggregators
                               <>
@@ -977,31 +1005,39 @@ export function SuperAdminAggregators() {
                                       asChild
                                       className="text-accent hover:text-foreground hover:bg-muted"
                                     >
-                                      <Link href={`/super-admin/aggregators/profile/${aggregator?._id}`}>
+                                      <Link
+                                        href={
+                                          canEditProfiles
+                                            ? `/super-admin/aggregators/profile/${aggregator?._id}`
+                                            : `/super-admin/aggregators/profile/${aggregator?._id}?tab=banking#kyc-verification`
+                                        }
+                                      >
                                         <Edit className="w-4 h-4" />
                                       </Link>
                                     </Button>
                                   </TooltipTrigger>
                                   <TooltipContent>
-                                    <p>Edit Aggregator</p>
+                                    <p>{canEditProfiles ? 'Edit Aggregator' : 'Review KYC'}</p>
                                   </TooltipContent>
                                 </Tooltip>
 
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      className="text-red-300 hover:text-foreground hover:bg-red-600/20 rounded-lg"
-                                      onClick={() => handleReject(aggregator.user?._id)}
-                                    >
-                                      <Trash2 className="w-4 h-4" />
-                                    </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent>
-                                    <p>Delete Aggregator</p>
-                                  </TooltipContent>
-                                </Tooltip>
+                                {canDelete && (
+                                  <Tooltip>
+                                    <TooltipTrigger asChild>
+                                      <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        className="text-red-300 hover:text-foreground hover:bg-red-600/20 rounded-lg"
+                                        onClick={() => handleReject(aggregator.user?._id)}
+                                      >
+                                        <Trash2 className="w-4 h-4" />
+                                      </Button>
+                                    </TooltipTrigger>
+                                    <TooltipContent>
+                                      <p>Delete Aggregator</p>
+                                    </TooltipContent>
+                                  </Tooltip>
+                                )}
                               </>
                             )}
                           </div>
@@ -1119,7 +1155,7 @@ export function SuperAdminAggregators() {
                   </Badge>
                 </div>
 
-                {selectedAggregator.user?.status === "INACTIVE" && (
+                {selectedAggregator.user?.status === "INACTIVE" && canEditProfiles && (
                   <div className="flex items-center space-x-4">
                     <Button
                       className="bg-green-500 hover:bg-green-600 text-foreground"
@@ -1447,7 +1483,7 @@ export function SuperAdminAggregators() {
               </div>
 
               {/* Footer action buttons (shows only when selectedAggregator exists and is INACTIVE) */}
-              {selectedAggregator && selectedAggregator.user?.status === 'INACTIVE' && (
+              {selectedAggregator && selectedAggregator.user?.status === 'INACTIVE' && canEditProfiles && (
                 <div className="flex gap-4 pt-4 border-t border-border/50">
                   <Button
                     className="flex-1 bg-gradient-to-r from-green-600 to-green-500 hover:from-green-500 hover:to-green-600 text-foreground font-semibold py-3 shadow-lg shadow-green-500/20 transition-all duration-200"
