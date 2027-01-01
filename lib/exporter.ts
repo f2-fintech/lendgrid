@@ -301,3 +301,218 @@ export async function generateInvoicePDF(invoice: Invoice, fileName?: string) {
 
     doc.save(`${fileName ?? `invoice-${invoice.invoiceNo}`}.pdf`)
 }
+
+export interface AggregatorExcelRowInput {
+    profile: any
+    slabLabel?: string
+    omsApplicationsSubmitted?: number
+}
+
+export const AGGREGATOR_EXPORT_COLUMN_GROUPS: Array<{
+    group: string
+    columns: string[]
+}> = [
+    {
+        group: "User & Account",
+        columns: [
+            "Company ID",
+            "Company Name",
+            "Contact Name",
+            "Email",
+            "Phone",
+            "Account Status",
+            "Aggregator Type",
+            "Business Structure",
+            "Registered Business",
+            "Rank / Tier",
+            "Referral Code",
+            "OMS Enabled",
+            "Join Date",
+            "Last Login",
+        ],
+    },
+    {
+        group: "Sourcing & Referral",
+        columns: ["Sourcing Type", "Sourced By", "Referral Code Used"],
+    },
+    {
+        group: "Performance & Payouts",
+        columns: [
+            "Payout Slab",
+            "Applications Submitted",
+            "Applications Approved",
+            "Applications Disbursed",
+            "Total Disbursed Amount (INR)",
+            "Total Commission Earned (INR)",
+            "Total Paid Out (INR)",
+            "Pending Payout (INR)",
+            "Team Members",
+        ],
+    },
+    {
+        group: "Business & Address",
+        columns: [
+            "Year of Establishment",
+            "Website URL",
+            "Registered Address",
+            "City",
+            "State",
+            "Pincode",
+        ],
+    },
+    {
+        group: "Statutory & KYC",
+        columns: [
+            "PAN Number",
+            "GST Number",
+            "Aadhaar Number",
+            "CIN Number",
+            "TAN Number",
+            "KYC Status",
+            "KYC Rejection Reason",
+            "KYC Approved At",
+        ],
+    },
+    {
+        group: "Banking Details",
+        columns: ["Account Holder Name", "Bank Name", "Account Number", "IFSC Code"],
+    },
+    {
+        group: "KYC Document Links",
+        columns: [
+            "PAN Card Doc",
+            "Aadhaar Front Doc",
+            "Aadhaar Back Doc",
+            "Address Proof Doc",
+            "GST Certificate Doc",
+            "Incorporation Certificate Doc",
+            "Cancelled Cheque Doc",
+            "Bank Statement Doc",
+        ],
+    },
+]
+
+export const ALL_AGGREGATOR_EXPORT_COLUMNS: string[] = AGGREGATOR_EXPORT_COLUMN_GROUPS.flatMap(
+    (g) => g.columns
+)
+
+const cleanStr = (val: unknown): string => {
+    if (val === null || val === undefined) return ""
+    const s = String(val).trim()
+    return s
+}
+
+const formatExportDate = (val: unknown): string => {
+    if (!val) return ""
+    const d = new Date(String(val))
+    if (Number.isNaN(d.getTime())) return ""
+    return d.toLocaleDateString("en-IN", { day: "2-digit", month: "2-digit", year: "numeric" })
+}
+
+export function exportAggregatorsExcel(
+    items: AggregatorExcelRowInput[],
+    options?: { statusLabel?: string; selectedColumns?: string[] }
+) {
+    const selectedSet =
+        options?.selectedColumns && options.selectedColumns.length > 0
+            ? new Set(options.selectedColumns)
+            : null
+
+    const headers = selectedSet
+        ? ALL_AGGREGATOR_EXPORT_COLUMNS.filter((col) => selectedSet.has(col))
+        : ALL_AGGREGATOR_EXPORT_COLUMNS
+
+    const rows = items.map(({ profile: agg, slabLabel, omsApplicationsSubmitted }) => {
+        const docs = agg?.documents || {}
+        const loginHistory = Array.isArray(agg?.user?.loginHistory) ? agg.user.loginHistory : []
+        const lastLogin = loginHistory.length > 0 ? loginHistory[loginHistory.length - 1] : ""
+
+        const sourcedBy =
+            agg?.sourcingType === "OMS" || agg?.omsReferredBy || agg?.omsReferral
+                ? [agg?.omsReferral?.employeeName || agg?.omsReferredBy || "OMS Staff", agg?.omsReferral?.employeeCode || agg?.omsReferral?.referralCode]
+                    .filter(Boolean)
+                    .join(" · ")
+                : agg?.sourcingType === "AGGREGATOR" || agg?.referredByAggregatorId || agg?.referredByReferralCode
+                    ? [agg?.referredByAggregator?.companyName || "Partner", agg?.referredByReferralCode || agg?.referredByAggregator?.referralCode]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : agg?.sourcingType === "DIRECT"
+                        ? "Direct"
+                        : ""
+
+        const fullRow: Record<string, string | number> = {
+            "Company ID": cleanStr(agg?.companyId),
+            "Company Name": cleanStr(agg?.companyName),
+            "Contact Name": cleanStr(agg?.user?.username),
+            "Email": cleanStr(agg?.user?.email),
+            "Phone": cleanStr(agg?.user?.contact),
+            "Account Status": cleanStr(agg?.user?.status),
+            "Aggregator Type": cleanStr(agg?.aggregatorType),
+            "Business Structure": cleanStr(agg?.businessType),
+            "Registered Business":
+                typeof agg?.hasRegisteredBusiness === "boolean"
+                    ? agg.hasRegisteredBusiness ? "Yes" : "No"
+                    : "",
+            "Rank / Tier": cleanStr(agg?.rank),
+            "Referral Code": cleanStr(agg?.referralCode),
+            "OMS Enabled": agg?.isOmsEnabled ? "Yes" : "No",
+            "Join Date": formatExportDate(agg?.createdAt),
+            "Last Login": formatExportDate(lastLogin),
+            "Sourcing Type": cleanStr(agg?.sourcingType),
+            "Sourced By": sourcedBy,
+            "Referral Code Used": cleanStr(agg?.referredByReferralCode || agg?.omsReferredBy),
+            "Payout Slab": cleanStr(slabLabel),
+            "Applications Submitted": omsApplicationsSubmitted ?? agg?.totalApplicationsSubmitted ?? 0,
+            "Applications Approved": agg?.totalApplicationsApproved ?? 0,
+            "Applications Disbursed": agg?.totalApplicationsDisbursed ?? 0,
+            "Total Disbursed Amount (INR)": agg?.totalDisbursedAmount ?? 0,
+            "Total Commission Earned (INR)": agg?.totalCommissionEarned ?? 0,
+            "Total Paid Out (INR)": agg?.totalPaidOut ?? 0,
+            "Pending Payout (INR)": agg?.pendingPayout ?? 0,
+            "Team Members": Array.isArray(agg?.teamMemberUsers) ? agg.teamMemberUsers.length : 0,
+            "Year of Establishment": cleanStr(agg?.yearOfEstablishment),
+            "Website URL": cleanStr(agg?.websiteUrl),
+            "Registered Address": cleanStr(agg?.registeredAddress),
+            "City": cleanStr(agg?.city),
+            "State": cleanStr(agg?.state),
+            "Pincode": cleanStr(agg?.pincode),
+            "PAN Number": cleanStr(agg?.panNumber),
+            "GST Number": cleanStr(agg?.gstNumber),
+            "Aadhaar Number": cleanStr(agg?.aadhaarNumber),
+            "CIN Number": cleanStr(agg?.cinNumber),
+            "TAN Number": cleanStr(agg?.tanNumber),
+            "KYC Status": cleanStr(agg?.kycStatus),
+            "KYC Rejection Reason": cleanStr(agg?.kycRejectionReason),
+            "KYC Approved At": formatExportDate(agg?.kycApprovedAt),
+            "Account Holder Name": cleanStr(agg?.accountHolderName),
+            "Bank Name": cleanStr(agg?.bankName),
+            "Account Number": cleanStr(agg?.accountNumber),
+            "IFSC Code": cleanStr(agg?.ifscCode),
+            "PAN Card Doc": cleanStr(docs?.panCard),
+            "Aadhaar Front Doc": cleanStr(docs?.aadhaarFront),
+            "Aadhaar Back Doc": cleanStr(docs?.aadhaarBack),
+            "Address Proof Doc": cleanStr(docs?.addressProof),
+            "GST Certificate Doc": cleanStr(docs?.gstCertificate),
+            "Incorporation Certificate Doc": cleanStr(docs?.incorporationCertificate),
+            "Cancelled Cheque Doc": cleanStr(docs?.cancelledCheque),
+            "Bank Statement Doc": cleanStr(docs?.bankStatement),
+        }
+
+        if (!selectedSet) return fullRow
+
+        const filteredRow: Record<string, string | number> = {}
+        for (const col of headers) {
+            filteredRow[col] = fullRow[col]
+        }
+        return filteredRow
+    })
+
+    const wb = XLSX.utils.book_new()
+    const ws = XLSX.utils.json_to_sheet(rows, { header: headers })
+    ws["!cols"] = headers.map((h) => ({ wch: Math.max(14, Math.min(36, h.length + 6)) }))
+    XLSX.utils.book_append_sheet(wb, ws, "Aggregators")
+
+    const dateTag = new Date().toISOString().slice(0, 10)
+    const statusTag = (options?.statusLabel || "all").toLowerCase()
+    XLSX.writeFile(wb, `lendgrid-aggregators-${statusTag}-${dateTag}.xlsx`)
+}

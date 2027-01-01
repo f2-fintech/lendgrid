@@ -2,7 +2,7 @@
 
 import { useState, type ReactNode } from 'react'
 import Link from 'next/link'
-import { CheckCircle, Edit, Eye, LayoutGrid, List, Plus, RotateCcw, Search, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { CheckCircle, Download, Edit, Eye, LayoutGrid, List, Loader2, Plus, RotateCcw, Search, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
@@ -20,6 +20,8 @@ type ToolbarProps = {
   onViewChange: (cards: boolean) => void
   onAdd: () => void
   canAdd?: boolean
+  onExport?: () => void
+  isExporting?: boolean
   total: number
   activeCount: number
   inactiveCount: number
@@ -29,7 +31,7 @@ const defaults: Filters = { status: 'ACTIVE', source: 'ALL' }
 
 export function MobileAggregatorToolbar({
   filters, onApply, sourceLabel, sourcePicker, search, onSearch,
-  cards, onViewChange, onAdd, canAdd = true, total, activeCount, inactiveCount,
+  cards, onViewChange, onAdd, canAdd = true, onExport, isExporting = false, total, activeCount, inactiveCount,
 }: ToolbarProps) {
   const [draft, setDraft] = useState<Filters | null>(null)
   const deleted = filters.status === 'INACTIVE'
@@ -47,11 +49,19 @@ export function MobileAggregatorToolbar({
             {activeCount + inactiveCount} total · {activeCount} active · {inactiveCount} deleted
           </p>
         </div>
-        {!deleted && canAdd && (
-          <Button className="h-11 shrink-0 gap-1.5 px-3" aria-label="Add new aggregator" onClick={onAdd}>
-            <Plus className="h-4 w-4" />Add
-          </Button>
-        )}
+        <div className="flex items-center gap-2 shrink-0">
+          {onExport && (
+            <Button variant="outline" className="h-11 gap-1.5 px-3" disabled={isExporting} onClick={onExport} aria-label="Export aggregators to Excel">
+              {isExporting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              {isExporting ? 'Exporting' : 'Export'}
+            </Button>
+          )}
+          {!deleted && canAdd && (
+            <Button className="h-11 shrink-0 gap-1.5 px-3" aria-label="Add new aggregator" onClick={onAdd}>
+              <Plus className="h-4 w-4" />Add
+            </Button>
+          )}
+        </div>
       </div>
       <label className="relative block">
         <Search className="pointer-events-none absolute left-3 top-3.5 z-10 h-4 w-4 text-muted-foreground" aria-hidden />

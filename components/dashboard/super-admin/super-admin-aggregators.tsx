@@ -30,7 +30,9 @@ import {
   Filter,
   Check,
   ExternalLink,
-  ChevronsUpDown
+  ChevronsUpDown,
+  Download,
+  Loader2
 } from 'lucide-react'
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -64,10 +66,13 @@ import { PayoutSlabCell } from './PayoutSlabCell'
 import { AddAggregatorDialog } from './dialogs/AddAggregatorDialog'
 import { AddTeamMemberDialog } from './dialogs/AddTeamMemberDialog'
 import { AssignReferralSourceDialog } from './dialogs/AssignReferralSourceDialog'
+import { ExportAggregatorsModal } from './dialogs/ExportAggregatorsModal'
 import { useAggregators, useSearchAggregators, useUpdateAggregatorProfile } from '@/hooks/use-aggregators'
 import { useAllOmsReferrals } from '@/hooks/use-oms-referrals'
 import { useUpdateUser } from '@/hooks/use-users'
 import { AggregatorProfile } from '@/lib'
+import { aggregatorProfileApi } from '@/lib/aggregator-api'
+import { exportAggregatorsExcel } from '@/lib/exporter'
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { useAdminApplicationOptions } from '@/hooks/use-admin-applications'
 import { navigationPaths } from '@/lib/navigation'
@@ -121,6 +126,8 @@ export function SuperAdminAggregators() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(10)
   const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [isExporting, setIsExporting] = useState(false)
+  const [isExportModalOpen, setIsExportModalOpen] = useState(false)
   const tableTopRef = useRef<HTMLDivElement | null>(null)
   const { mutate: updateUserStatus } = useUpdateUser()
   const updateAggHook = useUpdateAggregatorProfile()
@@ -464,6 +471,107 @@ export function SuperAdminAggregators() {
     )
   }
 
+  const handleExportExcel = async (selectedColumns?: string[]) => {
+    if (isExporting) return
+    setIsExporting(true)
+    try {
+      const allProfiles = await aggregatorProfileApi.exportAll({ status: filterStatus })
+
+      const matchesSource = (item: AggregatorProfile) => {
+        if (filterSourcing === 'ALL') return true
+        const hasOms = item.sourcingType === 'OMS' || !!item.omsReferredBy || !!item.omsReferral
+        const hasPartner = item.sourcingType === 'AGGREGATOR' || !!item.referredByAggregatorId || !!item.referredByReferralCode
+        const isDirect = item.sourcingType === 'DIRECT'
+
+        if (filterSourcing === 'UNASSIGNED') return !hasOms && !hasPartner && !isDirect
+        if (filterSourcing === 'DIRECT') return isDirect
+        if (filterSourcing === 'AGGREGATOR') return hasPartner
+        if (filterSourcing === 'OMS') return hasOms
+        if (filterSourcing.startsWith('OMS:')) {
+          const empId = filterSourcing.replace('OMS:', '')
+          return item.omsReferredBy === empId || item.omsReferral?._id === empId
+        }
+        return true
+      }
+
+      const q = debouncedSearch.trim().toLowerCase()
+      const filtered = allProfiles.filter((item) => {
+        if (!matchesSource(item)) return false
+        if (!q) return true
+        return [
+          item.companyName,
+          item.user?.username,
+          item.user?.email,
+          item.user?.contact,
+          item.referralCode,
+          item.companyId != null ? String(item.companyId) : '',
+          item.panNumber,
+          item.gstNumber,
+          item.city,
+          item.state,
+        ].some((val) => (val || '').toLowerCase().includes(q))
+      })
+
+      if (filtered.length === 0) {
+        toast({
+          title: 'No records to export',
+          description: 'No aggregators matched the current filter.',
+          variant: 'destructive',
+        })
+        return
+      }
+
+      const companyCountMap = new Map<number, number>()
+      for (const c of applicationOptions.data?.companies ?? []) {
+        companyCountMap.set(Number(c.id), c.submitted ?? 0)
+      }
+
+      const exportRows = filtered.map((agg) => {
+        const matchedSlab = slabs.find((rule) => rule.id === agg.commissionRuleId)
+        const rate = matchedSlab?.commissionRate ?? agg.fixedCommissionPercent
+        const slabLabel =
+          agg.aggregatorType === 'CHANNEL_PARTNER'
+            ? rate == null
+              ? 'Not set'
+              : matchedSlab
+                ? `${rate}% ${matchedSlab.ruleName}`
+                : `${rate}%`
+            : agg.fixedCommissionPercent != null
+              ? `${agg.fixedCommissionPercent}%`
+              : ''
+
+        const omsSubmitted =
+          agg.companyId && companyCountMap.has(Number(agg.companyId))
+            ? companyCountMap.get(Number(agg.companyId))
+            : agg.totalApplicationsSubmitted ?? 0
+
+        return {
+          profile: agg,
+          slabLabel,
+          omsApplicationsSubmitted: omsSubmitted,
+        }
+      })
+
+      exportAggregatorsExcel(exportRows, {
+        statusLabel: isInactiveView ? 'deleted' : 'active',
+        selectedColumns,
+      })
+
+      toast({
+        title: 'Export Complete',
+        description: `Exported ${exportRows.length} aggregator${exportRows.length === 1 ? '' : 's'} with full profile details to Excel.`,
+      })
+    } catch (err: any) {
+      toast({
+        title: 'Export Failed',
+        description: err?.message || 'Could not export aggregators to Excel.',
+        variant: 'destructive',
+      })
+    } finally {
+      setIsExporting(false)
+    }
+  }
+
   const MetricCard = ({ title, value, icon: Icon, color, subtitle, className }: any) => (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
@@ -522,6 +630,8 @@ export function SuperAdminAggregators() {
           cards={cards} onViewChange={setCards}
           canAdd={canEditProfiles}
           onAdd={() => setIsAddDialogOpen(true)}
+          onExport={() => setIsExportModalOpen(true)}
+          isExporting={isExporting}
           total={total} activeCount={activeCount} inactiveCount={inactiveCount}
         />
       )}
@@ -542,6 +652,20 @@ export function SuperAdminAggregators() {
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto mt-2 md:mt-0">
+          <Button
+            variant="outline"
+            onClick={() => setIsExportModalOpen(true)}
+            disabled={isExporting}
+            className="gap-2"
+          >
+            {isExporting ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Download className="w-4 h-4" />
+            )}
+            {isExporting ? 'Exporting...' : 'Export Excel'}
+          </Button>
+
           {!isInactiveView && canEditProfiles && (
             <Button
               className="bg-primary hover:bg-primary/90 text-primary-foreground"
@@ -1516,6 +1640,14 @@ export function SuperAdminAggregators() {
         isOpen={isAddDialogOpen}
         onClose={() => setIsAddDialogOpen(false)}
         refetch={refetch}
+      />
+
+      <ExportAggregatorsModal
+        open={isExportModalOpen}
+        onOpenChange={setIsExportModalOpen}
+        onExport={handleExportExcel}
+        isExporting={isExporting}
+        statusLabel={isInactiveView ? 'Deleted' : 'Active'}
       />
 
       <AssignReferralSourceDialog
