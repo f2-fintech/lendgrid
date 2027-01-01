@@ -36,6 +36,7 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useToast } from "@/hooks/use-toast";
 import { useProfile, useUpdateUser } from "@/hooks/use-users";
+import { useSuperAdminPermissions } from "@/lib/super-admin-permissions";
 import { uploadToS3, capitalizeEachWord } from "@/lib/utils";
 
 // ─── Schema ─────────────────────────────────────────────────────────────────
@@ -99,7 +100,7 @@ function Field({
 }
 
 // ─── Profile form section ────────────────────────────────────────────────────
-function ProfileForm({ createdAt }: { createdAt?: string }) {
+function ProfileForm({ createdAt, canEditProfiles = true }: { createdAt?: string; canEditProfiles?: boolean }) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const {
@@ -160,14 +161,16 @@ function ProfileForm({ createdAt }: { createdAt?: string }) {
                 </div>
 
                 {/* Camera upload button overlay */}
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="absolute -bottom-1 -right-1 flex items-center justify-center w-8 h-8 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-900 shadow-lg transition-colors cursor-pointer"
-                  title="Change photo"
-                >
-                  <Camera className="w-4 h-4" />
-                </button>
+                {canEditProfiles && (
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="absolute -bottom-1 -right-1 flex items-center justify-center w-8 h-8 rounded-full bg-amber-500 hover:bg-amber-400 text-slate-900 shadow-lg transition-colors cursor-pointer"
+                    title="Change photo"
+                  >
+                    <Camera className="w-4 h-4" />
+                  </button>
+                )}
 
                 {/* Remove preview button */}
                 {previewUrl && (
@@ -474,6 +477,7 @@ export function SuperAdminSettings() {
   const { data: userData, isLoading } = useProfile(true);
   const updateUserHook = useUpdateUser();
   const { toast } = useToast();
+  const { isRestricted, canEditProfiles } = useSuperAdminPermissions(userData);
   const [isSaving, setIsSaving] = useState(false);
 
   const methods = useForm<RootForm>({
@@ -515,6 +519,7 @@ export function SuperAdminSettings() {
   }, [userData, reset]);
 
   const onSave = handleSubmit(async (values) => {
+    if (!canEditProfiles) return;
     setIsSaving(true);
     try {
       const targetUserId =
@@ -585,29 +590,33 @@ export function SuperAdminSettings() {
               </h1>
             </div>
             <p className="text-sm text-muted-foreground mt-1 ml-8">
-              Manage your super admin account settings
+              {isRestricted
+                ? "View your account details (profile updates restricted to Super Admin)"
+                : "Manage your super admin account settings"}
             </p>
           </div>
 
-          <Button
-            className="w-full sm:w-auto bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-900 font-semibold shadow-lg shadow-amber-500/20 transition-all duration-200"
-            onClick={async () => {
-              const ok = await trigger();
-              if (!ok) {
-                toast({
-                  title: "Validation failed",
-                  description: "Please check all required fields",
-                  variant: "destructive",
-                });
-                return;
-              }
-              await onSave();
-            }}
-            disabled={isSaving}
-          >
-            <Save className="w-4 h-4 mr-2" />
-            {isSaving ? "Saving..." : "Save Changes"}
-          </Button>
+          {canEditProfiles && (
+            <Button
+              className="w-full sm:w-auto bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-900 font-semibold shadow-lg shadow-amber-500/20 transition-all duration-200"
+              onClick={async () => {
+                const ok = await trigger();
+                if (!ok) {
+                  toast({
+                    title: "Validation failed",
+                    description: "Please check all required fields",
+                    variant: "destructive",
+                  });
+                  return;
+                }
+                await onSave();
+              }}
+              disabled={isSaving}
+            >
+              <Save className="w-4 h-4 mr-2" />
+              {isSaving ? "Saving..." : "Save Changes"}
+            </Button>
+          )}
         </motion.div>
 
         {/* Content */}
@@ -617,7 +626,9 @@ export function SuperAdminSettings() {
           transition={{ delay: 0.08 }}
           className="w-full"
         >
-          <ProfileForm createdAt={createdAt} />
+          <fieldset disabled={!canEditProfiles} className="disabled:opacity-80">
+            <ProfileForm createdAt={createdAt} canEditProfiles={canEditProfiles} />
+          </fieldset>
         </motion.div>
       </div>
     </FormProvider>

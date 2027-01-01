@@ -14,8 +14,10 @@ import { Badge } from '@/components/ui/badge'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { User, Building2, CreditCard, Bell, Shield, Key, Smartphone, Globe, Mail, Phone, MapPin, Upload, Save, CheckCircle, AlertTriangle } from 'lucide-react'
 import { CardSkeleton } from '@/components/ui/loading-skeleton'
+import { useSuperAdminPermissions } from '@/lib/super-admin-permissions'
 
 export function LenderProfilePage({ id }) {
+    const { canEditProfiles } = useSuperAdminPermissions()
     const [activeTab, setActiveTab] = useState('profile')
     const [notifications, setNotifications] = useState({
         emailAlerts: true,
@@ -62,10 +64,12 @@ export function LenderProfilePage({ id }) {
                     <h1 className="text-3xl font-bold text-white">Settings</h1>
                     <p className="text-gray-400 mt-1">Manage your account and business preferences</p>
                 </div>
-                <Button className="bg-gradient-to-r from-blue to-cyan-500 text-dark">
-                    <Save className="w-4 h-4 mr-2" />
-                    Save Changes
-                </Button>
+                {canEditProfiles && (
+                    <Button className="bg-gradient-to-r from-blue to-cyan-500 text-dark">
+                        <Save className="w-4 h-4 mr-2" />
+                        Save Changes
+                    </Button>
+                )}
             </motion.div>
 
             {/* Settings Tabs */}

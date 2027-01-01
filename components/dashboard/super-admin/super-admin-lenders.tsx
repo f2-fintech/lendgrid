@@ -47,10 +47,12 @@ import { useToast } from "@/hooks/use-toast";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { LenderProfile } from "@/lib";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
+import { useSuperAdminPermissions } from "@/lib/super-admin-permissions";
 // or from 'recharts'
 
 
 export function SuperAdminLenders() {
+  const { canEditProfiles } = useSuperAdminPermissions();
   const [searchTerm, setSearchTerm] = useState("");
   const [filterStatus, setFilterStatus] = useState("");
   const [filterType, setFilterType] = useState("");
@@ -178,6 +180,7 @@ export function SuperAdminLenders() {
   }
 
   const handleApprove = (userId: string) => {
+    if (!canEditProfiles) return;
     updateUserStatus(
       { id: userId, status: "ACTIVE" },
       {
@@ -193,6 +196,7 @@ export function SuperAdminLenders() {
   };
 
   const handleReject = (userId: string) => {
+    if (!canEditProfiles) return;
     updateUserStatus(
       { id: userId, status: "INACTIVE" },
       {
@@ -232,13 +236,15 @@ export function SuperAdminLenders() {
           <h1 className="text-3xl font-bold text-white">Lender Management</h1>
           <p className="text-gray-400 mt-1">Manage and monitor all registered lenders</p>
         </div>
-        <Button
-          className="bg-gradient-to-r from-blue to-cyan-500 text-dark"
-          onClick={() => setIsAddDialogOpen(true)}
-        >
-          <Plus className="w-4 h-4 mr-2" />
-          Add New Lender
-        </Button>
+        {canEditProfiles && (
+          <Button
+            className="bg-gradient-to-r from-blue to-cyan-500 text-dark"
+            onClick={() => setIsAddDialogOpen(true)}
+          >
+            <Plus className="w-4 h-4 mr-2" />
+            Add New Lender
+          </Button>
+        )}
       </motion.div>
 
       {/* METRICS */}
@@ -428,23 +434,25 @@ export function SuperAdminLenders() {
                           </TooltipTrigger>
                           <TooltipContent>View Details</TooltipContent>
                         </Tooltip>
-                        <Tooltip>
-                          <TooltipTrigger >
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              asChild
-                              className="text-gold hover:text-white hover:bg-gray-700"
-                            >
-                              <Link href={`/super-admin/lenders/profile/${lender?._id}`}>
-                                <Edit className="w-4 h-4" />
-                              </Link>
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>Edit Profile</TooltipContent>
-                        </Tooltip>
+                        {canEditProfiles && (
+                          <Tooltip>
+                            <TooltipTrigger >
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                asChild
+                                className="text-gold hover:text-white hover:bg-gray-700"
+                              >
+                                <Link href={`/super-admin/lenders/profile/${lender?._id}`}>
+                                  <Edit className="w-4 h-4" />
+                                </Link>
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Edit Profile</TooltipContent>
+                          </Tooltip>
+                        )}
 
-                        {lender.user?.status === "ACTIVE" && (
+                        {lender.user?.status === "ACTIVE" && canEditProfiles && (
                           <>
                             <Tooltip>
                               <TooltipTrigger >

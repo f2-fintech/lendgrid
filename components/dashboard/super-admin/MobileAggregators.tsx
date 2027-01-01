@@ -19,6 +19,7 @@ type ToolbarProps = {
   cards: boolean
   onViewChange: (cards: boolean) => void
   onAdd: () => void
+  canAdd?: boolean
   total: number
   activeCount: number
   inactiveCount: number
@@ -28,7 +29,7 @@ const defaults: Filters = { status: 'ACTIVE', source: 'ALL' }
 
 export function MobileAggregatorToolbar({
   filters, onApply, sourceLabel, sourcePicker, search, onSearch,
-  cards, onViewChange, onAdd, total, activeCount, inactiveCount,
+  cards, onViewChange, onAdd, canAdd = true, total, activeCount, inactiveCount,
 }: ToolbarProps) {
   const [draft, setDraft] = useState<Filters | null>(null)
   const deleted = filters.status === 'INACTIVE'
@@ -46,7 +47,7 @@ export function MobileAggregatorToolbar({
             {activeCount + inactiveCount} total · {activeCount} active · {inactiveCount} deleted
           </p>
         </div>
-        {!deleted && (
+        {!deleted && canAdd && (
           <Button className="h-11 shrink-0 gap-1.5 px-3" aria-label="Add new aggregator" onClick={onAdd}>
             <Plus className="h-4 w-4" />Add
           </Button>
@@ -135,10 +136,12 @@ type CardProps = {
   onEnableOms: () => void
   onDelete: () => void
   onRestore: () => void
+  canDelete?: boolean
+  canEditProfiles?: boolean
 }
 
 export function MobileAggregatorCard({
-  partner, applications, payout, commission, joined, onReferral, onView, onEnableOms, onDelete, onRestore,
+  partner, applications, payout, commission, joined, onReferral, onView, onEnableOms, onDelete, onRestore, canDelete = true, canEditProfiles = true,
 }: CardProps) {
   const inactive = partner.user?.status === 'INACTIVE'
   const profile = '/super-admin/aggregators/profile/' + partner._id
@@ -180,10 +183,14 @@ export function MobileAggregatorCard({
         <div className="col-span-2 flex flex-wrap items-center justify-between gap-x-2 border-t border-border pt-1">
           <dt>Sourced by</dt>
           <dd className="min-w-0">
-            <button onClick={onReferral} aria-label={'Change referral source for ' + partner.companyName}
-              className="inline-flex min-h-10 max-w-full items-center gap-1.5 text-left font-medium text-primary">
-              {source}<Edit className="h-3.5 w-3.5 shrink-0" />
-            </button>
+            {canEditProfiles ? (
+              <button onClick={onReferral} aria-label={'Change referral source for ' + partner.companyName}
+                className="inline-flex min-h-10 max-w-full items-center gap-1.5 text-left font-medium text-primary">
+                {source}<Edit className="h-3.5 w-3.5 shrink-0" />
+              </button>
+            ) : (
+              <span className="inline-flex min-h-10 max-w-full items-center font-medium text-foreground">{source}</span>
+            )}
           </dd>
         </div>
       </dl>
@@ -191,36 +198,44 @@ export function MobileAggregatorCard({
         <span>Joined {joined}</span>
         {partner.isOmsEnabled ? (
           <span className="inline-flex items-center gap-1"><CheckCircle className="h-3.5 w-3.5 text-emerald-500" />OMS enabled</span>
-        ) : <button className="min-h-10 font-medium text-primary" onClick={onEnableOms}>Enable OMS</button>}
+        ) : canEditProfiles ? <button className="min-h-10 font-medium text-primary" onClick={onEnableOms}>Enable OMS</button> : <span>OMS disabled</span>}
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-border px-2 py-1">
         {inactive ? (
-          <Button variant="ghost" className="h-11 gap-2 text-primary" onClick={onRestore}><RotateCcw className="h-4 w-4" />Restore</Button>
+          canEditProfiles ? (
+            <Button variant="ghost" className="h-11 gap-2 text-primary" onClick={onRestore}><RotateCcw className="h-4 w-4" />Restore</Button>
+          ) : (
+            <span className="px-2 py-2 text-xs text-muted-foreground">Inactive account</span>
+          )
         ) : (
           <>
             <Button variant="ghost" className="h-11 gap-1.5 px-2 text-primary" onClick={onView}><Eye className="h-4 w-4" />View</Button>
             <Button asChild variant="ghost" className="h-11 gap-1.5 px-2">
-              <Link href={profile}><Edit className="h-4 w-4" />Edit</Link>
+              <Link href={canEditProfiles ? profile : profile + '?tab=banking#kyc-verification'}>
+                <Edit className="h-4 w-4" />{canEditProfiles ? 'Edit' : 'Review KYC'}
+              </Link>
             </Button>
-            <Dialog>
-              <DialogTrigger asChild>
-                <Button variant="ghost" className="ml-auto h-11 w-11 p-0 text-red-600 dark:text-red-300" aria-label={'Delete ' + partner.companyName}>
-                  <Trash2 className="h-4 w-4" />
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="w-[min(24rem,calc(100%-2rem))] rounded-xl p-5">
-                <DialogHeader>
-                  <DialogTitle>Delete aggregator?</DialogTitle>
-                  <DialogDescription className="max-w-full [overflow-wrap:anywhere]">
-                    {partner.companyName} will move to Deleted Aggregators.
-                  </DialogDescription>
-                </DialogHeader>
-                <div className="flex justify-end gap-2">
-                  <DialogClose asChild><Button variant="outline" className="h-11">Cancel</Button></DialogClose>
-                  <DialogClose asChild><Button variant="destructive" className="h-11" onClick={onDelete}>Delete</Button></DialogClose>
-                </div>
-              </DialogContent>
-            </Dialog>
+            {canDelete && (
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button variant="ghost" className="ml-auto h-11 w-11 p-0 text-red-600 dark:text-red-300" aria-label={'Delete ' + partner.companyName}>
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="w-[min(24rem,calc(100%-2rem))] rounded-xl p-5">
+                  <DialogHeader>
+                    <DialogTitle>Delete aggregator?</DialogTitle>
+                    <DialogDescription className="max-w-full [overflow-wrap:anywhere]">
+                      {partner.companyName} will move to Deleted Aggregators.
+                    </DialogDescription>
+                  </DialogHeader>
+                  <div className="flex justify-end gap-2">
+                    <DialogClose asChild><Button variant="outline" className="h-11">Cancel</Button></DialogClose>
+                    <DialogClose asChild><Button variant="destructive" className="h-11" onClick={onDelete}>Delete</Button></DialogClose>
+                  </div>
+                </DialogContent>
+              </Dialog>
+            )}
           </>
         )}
       </div>

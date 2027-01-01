@@ -25,6 +25,7 @@ import { useCreateProduct, useDeleteProduct, useUpdateProduct, useProducts, useA
 import { useAggregators } from "@/hooks/use-aggregators"
 import { useLenders } from "@/hooks/use-lenders"
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
+import { useSuperAdminPermissions } from "@/lib/super-admin-permissions";
 
 const productSchema = z.object({
     lenderProfileId: z.string().nonempty("Lender is required"),
@@ -62,6 +63,7 @@ const formatCurrency = (value: number) =>
 
 export function SuperAdminLenderProducts(): JSX.Element {
     const { toast } = useToast()
+    const { canDelete, canEditProfiles } = useSuperAdminPermissions()
     const tableTopRef = useRef<HTMLDivElement | null>(null)
 
     const [page, setPage] = useState<number>(1)
@@ -253,6 +255,7 @@ export function SuperAdminLenderProducts(): JSX.Element {
     })
 
     const handleDelete = async (id: string) => {
+        if (!canDelete) return
         if (!confirm('Are you sure you want to delete this product?')) return
         try {
             await deleteProductMutation.mutateAsync(id)
@@ -378,10 +381,12 @@ export function SuperAdminLenderProducts(): JSX.Element {
                     <h1 className="text-3xl font-bold text-white">My Products</h1>
                     <p className="text-gray-400 mt-1">Manage your loan products and offerings</p>
                 </div>
-                <Button onClick={openCreate} className="bg-gradient-to-r from-blue to-cyan-500 hover:from-blue-600 hover:to-cyan-700 text-dark">
-                    <Plus className="w-4 h-4 mr-2" />
-                    Add New Product
-                </Button>
+                {canEditProfiles && (
+                    <Button onClick={openCreate} className="bg-gradient-to-r from-blue to-cyan-500 hover:from-blue-600 hover:to-cyan-700 text-dark">
+                        <Plus className="w-4 h-4 mr-2" />
+                        Add New Product
+                    </Button>
+                )}
             </motion.div>
 
             <Card className="bg-gray-800/50 border-gray-700">
@@ -482,52 +487,61 @@ export function SuperAdminLenderProducts(): JSX.Element {
 
                                                 {/* ACTIONS */}
                                                 <div className="w-28 flex justify-center space-x-2">
-                                                    <Tooltip>
-                                                        <TooltipTrigger>
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                className="text-violet-300 hover:text-white hover:bg-violet-600/20 rounded-lg"
-                                                                onClick={() => openAssignDialog(product)}
-                                                            >
-                                                                <UserCheck className="w-4 h-4" />
-                                                            </Button>
-                                                        </TooltipTrigger>
-                                                        <TooltipContent>
-                                                            Assign to Aggregators
-                                                        </TooltipContent>
-                                                    </Tooltip>
+                                                    {canEditProfiles && (
+                                                        <>
+                                                            <Tooltip>
+                                                                <TooltipTrigger>
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="sm"
+                                                                        className="text-violet-300 hover:text-white hover:bg-violet-600/20 rounded-lg"
+                                                                        onClick={() => openAssignDialog(product)}
+                                                                    >
+                                                                        <UserCheck className="w-4 h-4" />
+                                                                    </Button>
+                                                                </TooltipTrigger>
+                                                                <TooltipContent>
+                                                                    Assign to Aggregators
+                                                                </TooltipContent>
+                                                            </Tooltip>
 
-                                                    <Tooltip>
-                                                        <TooltipTrigger>
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                className="text-yellow-300 hover:text-white hover:bg-yellow-600/20 rounded-lg"
-                                                                onClick={() => openEdit(product)}
-                                                            >
-                                                                <Edit className="w-4 h-4" />
-                                                            </Button>
-                                                        </TooltipTrigger>
-                                                        <TooltipContent>
-                                                            Edit Product
-                                                        </TooltipContent>
-                                                    </Tooltip>
-                                                    <Tooltip>
-                                                        <TooltipTrigger>
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                className="text-red-300 hover:text-white hover:bg-red-600/20 rounded-lg"
-                                                                onClick={() => handleDelete(product._id)}
-                                                            >
-                                                                <Trash2 className="w-4 h-4" />
-                                                            </Button>
-                                                        </TooltipTrigger>
-                                                        <TooltipContent>
-                                                            Delete Product
-                                                        </TooltipContent>
-                                                    </Tooltip>
+                                                            <Tooltip>
+                                                                <TooltipTrigger>
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="sm"
+                                                                        className="text-yellow-300 hover:text-white hover:bg-yellow-600/20 rounded-lg"
+                                                                        onClick={() => openEdit(product)}
+                                                                    >
+                                                                        <Edit className="w-4 h-4" />
+                                                                    </Button>
+                                                                </TooltipTrigger>
+                                                                <TooltipContent>
+                                                                    Edit Product
+                                                                </TooltipContent>
+                                                            </Tooltip>
+                                                        </>
+                                                    )}
+                                                    {canDelete && (
+                                                        <Tooltip>
+                                                            <TooltipTrigger>
+                                                                <Button
+                                                                    variant="ghost"
+                                                                    size="sm"
+                                                                    className="text-red-300 hover:text-white hover:bg-red-600/20 rounded-lg"
+                                                                    onClick={() => handleDelete(product._id)}
+                                                                >
+                                                                    <Trash2 className="w-4 h-4" />
+                                                                </Button>
+                                                            </TooltipTrigger>
+                                                            <TooltipContent>
+                                                                Delete Product
+                                                            </TooltipContent>
+                                                        </Tooltip>
+                                                    )}
+                                                    {!canEditProfiles && !canDelete && (
+                                                        <span className="text-xs text-muted-foreground">View Only</span>
+                                                    )}
                                                 </div>
                                             </motion.div>
                                         ))

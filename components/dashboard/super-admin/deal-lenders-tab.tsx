@@ -14,8 +14,10 @@ import { TablePagination } from "@/components/ui/pagination"
 import { useToast } from "@/hooks/use-toast"
 import { dealLendersApi } from '@/lib/deal-lender-api'
 import { DealLender } from '@/lib/api-types'
+import { useSuperAdminPermissions } from '@/lib/super-admin-permissions'
 
 export function DealLendersTab() {
+  const { canDelete, canEditProfiles } = useSuperAdminPermissions()
   const [lenders, setLenders] = useState<DealLender[]>([])
   const [loading, setLoading] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
@@ -215,10 +217,12 @@ export function DealLendersTab() {
               <Button onClick={loadLenders} variant="outline" size="icon" disabled={loading} className="text-muted-foreground hover:text-foreground">
                 <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
               </Button>
-              <Button onClick={handleOpenAdd} className="bg-primary hover:bg-primary/95 text-primary-foreground gap-2 font-medium">
-                <Plus className="w-4 h-4" />
-                Add Deal Lender
-              </Button>
+              {canEditProfiles && (
+                <Button onClick={handleOpenAdd} className="bg-primary hover:bg-primary/95 text-primary-foreground gap-2 font-medium">
+                  <Plus className="w-4 h-4" />
+                  Add Deal Lender
+                </Button>
+              )}
             </div>
           </div>
         </CardHeader>
@@ -271,7 +275,7 @@ export function DealLendersTab() {
                   ? "Adjust filters or search keywords to find what you are looking for."
                   : "No deal lenders have been added to the platform directory yet."}
               </p>
-              {!searchTerm && filterType === 'all' && (
+              {!searchTerm && filterType === 'all' && canEditProfiles && (
                 <Button onClick={handleOpenAdd} className="mt-4 gap-2">
                   <Plus className="w-4 h-4" /> Add Lender
                 </Button>
@@ -313,24 +317,31 @@ export function DealLendersTab() {
                         </TableCell>
                         <TableCell className="py-3.5 text-right">
                           <div className="flex items-center justify-end gap-1.5">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleOpenEdit(lender)}
-                              className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted"
-                              title="Edit Lender"
-                            >
-                              <Edit className="w-4 h-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              onClick={() => handleOpenDelete(lender)}
-                              className="h-8 w-8 text-red-400 hover:text-red-300 hover:bg-red-500/10"
-                              title="Delete Lender"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </Button>
+                            {canEditProfiles && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => handleOpenEdit(lender)}
+                                className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted"
+                                title="Edit Lender"
+                              >
+                                <Edit className="w-4 h-4" />
+                              </Button>
+                            )}
+                            {canDelete && (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                onClick={() => handleOpenDelete(lender)}
+                                className="h-8 w-8 text-red-400 hover:text-red-300 hover:bg-red-500/10"
+                                title="Delete Lender"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            )}
+                            {!canEditProfiles && !canDelete && (
+                              <span className="text-xs text-muted-foreground">View Only</span>
+                            )}
                           </div>
                         </TableCell>
                       </TableRow>

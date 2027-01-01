@@ -30,6 +30,7 @@ import { useRouter, usePathname } from "next/navigation";
 import { formatDistanceToNow } from "date-fns";
 
 import { useAuth, AppRole } from "@/lib/auth";
+import { getSuperAdminPermissions } from "@/lib/super-admin-permissions";
 import { useLogout } from "@/lib/logout";
 import {
   getEmployeeToken,
@@ -388,7 +389,7 @@ function AppSidebar({
   const getRoleDisplayName = (role: string) => {
     switch (role) {
       case "super_admin":
-        return "Super Admin";
+        return getSuperAdminPermissions(user?.email).roleLabel;
       case "aggregator":
         return "Aggregator Admin";
       case "aggregator_member":

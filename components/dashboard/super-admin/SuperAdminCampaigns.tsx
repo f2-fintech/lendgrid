@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/dialog'
 import { useToast } from '@/hooks/use-toast'
 import { useAuth } from '@/lib/auth'
+import { useSuperAdminPermissions } from '@/lib/super-admin-permissions'
 import { uploadToS3 } from '@/lib/utils'
 import {
   useDeletePartnerCampaign,
@@ -94,7 +95,8 @@ function buildNewYear2027Preset() {
 }
 
 export function SuperAdminCampaigns() {
-  const { role, loading } = useAuth('super_admin')
+  const { role, loading, user } = useAuth('super_admin')
+  const { canDelete, canSendMail } = useSuperAdminPermissions(user)
   const { toast } = useToast()
   const allowed = !loading && role === 'super_admin'
 
@@ -227,6 +229,14 @@ export function SuperAdminCampaigns() {
   }
 
   async function handleSendTestEmail() {
+    if (!canSendMail) {
+      toast({
+        title: 'Action Restricted',
+        description: 'Only Super Admin can send emails.',
+        variant: 'destructive',
+      })
+      return
+    }
     if (!testEmail.trim()) {
       toast({
         title: 'Enter a test email address',
@@ -258,6 +268,14 @@ export function SuperAdminCampaigns() {
   }
 
   async function handleBroadcast() {
+    if (!canSendMail) {
+      toast({
+        title: 'Action Restricted',
+        description: 'Only Super Admin can send broadcasts.',
+        variant: 'destructive',
+      })
+      return
+    }
     const saved = await handleSave()
     if (!saved?._id) return
 
@@ -282,6 +300,14 @@ export function SuperAdminCampaigns() {
   }
 
   async function handleDelete(id: string) {
+    if (!canDelete) {
+      toast({
+        title: 'Action Restricted',
+        description: 'You do not have permission to delete campaigns.',
+        variant: 'destructive',
+      })
+      return
+    }
     try {
       await deleteMutation.mutateAsync(id)
       if (form.id === id) {
@@ -366,17 +392,19 @@ export function SuperAdminCampaigns() {
               <Badge variant={c.isActive ? 'default' : 'secondary'} className="text-[10px]">
                 {c.isActive ? 'Active' : 'Paused'}
               </Badge>
-              <button
-                type="button"
-                aria-label="Delete campaign"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  void handleDelete(c._id)
-                }}
-                className="text-muted-foreground hover:text-destructive"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
+              {canDelete && (
+                <button
+                  type="button"
+                  aria-label="Delete campaign"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    void handleDelete(c._id)
+                  }}
+                  className="text-muted-foreground hover:text-destructive"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -601,10 +629,21 @@ export function SuperAdminCampaigns() {
                 Test & Send Broadcast
               </CardTitle>
               <CardDescription>
-                Always verify with a test email before broadcasting to all active Channel Partners.
+                {canSendMail
+                  ? 'Always verify with a test email before broadcasting to all active Channel Partners.'
+                  : 'Template edit mode: you can create and save templates, while sending emails & notifications is restricted to Super Admin.'}
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
+              {!canSendMail ? (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 text-sm text-amber-200">
+                  <p className="font-semibold">Sending Restricted (Super Admin Only)</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    You can edit and save the campaign banner, subject, body, and schedule using &ldquo;Save &amp; Publish Schedule&rdquo;. Test emails and partner broadcasts can only be triggered by the Super Admin.
+                  </p>
+                </div>
+              ) : (
+                <>
               <div className="rounded-xl border border-border p-3.5 space-y-3">
                 <Label className="text-xs font-semibold">1. Send Test Email First</Label>
                 <div className="grid sm:grid-cols-2 gap-2">
@@ -657,6 +696,8 @@ export function SuperAdminCampaigns() {
                   Send to All Active Partners
                 </Button>
               </div>
+                </>
+              )}
             </CardContent>
           </Card>
 

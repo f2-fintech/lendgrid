@@ -53,6 +53,7 @@ import { TablePagination } from "@/components/ui/pagination"
 import { useToast } from "@/hooks/use-toast"
 import { useUsersByRole, useUpdateUser } from "@/hooks/use-users"
 import { AddSalesUserDialog } from "@/components/dashboard/super-admin/dialogs/AddSalesUserDialog"
+import { useSuperAdminPermissions } from "@/lib/super-admin-permissions"
 
 const STATUS_STYLE: Record<string, string> = {
     ACTIVE: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
@@ -125,6 +126,7 @@ function MetricCard({
 
 export function SuperAdminSalesUsers() {
     const { toast } = useToast()
+    const { canEditProfiles, canDelete } = useSuperAdminPermissions()
     const [searchTerm, setSearchTerm] = useState("")
     const [isAddDialogOpen, setIsAddDialogOpen] = useState(false)
     const [memberToRemove, setMemberToRemove] = useState<{ id: string; name: string } | null>(null)
@@ -175,7 +177,7 @@ export function SuperAdminSalesUsers() {
     const paginatedMembers = salesMembers
 
     const handleConfirmRemove = async () => {
-        if (!memberToRemove) return
+        if (!memberToRemove || !canDelete) return
         try {
             await updateUserMutation.mutateAsync({
                 id: memberToRemove.id,
@@ -192,7 +194,7 @@ export function SuperAdminSalesUsers() {
     }
 
     const handleRestore = async (userId: string | undefined) => {
-        if (!userId) return
+        if (!userId || !canEditProfiles) return
         try {
             await updateUserMutation.mutateAsync({
                 id: userId,
@@ -310,7 +312,7 @@ export function SuperAdminSalesUsers() {
                                         ? "Try adjusting your search term."
                                         : isInactiveView ? "All members are currently active." : "Click \"Add Sales User\" to invite your first team member."}
                                 </p>
-                                {!searchTerm && !isInactiveView && (
+                                {!searchTerm && !isInactiveView && canEditProfiles && (
                                     <Button
                                         onClick={() => setIsAddDialogOpen(true)}
                                         variant="outline"

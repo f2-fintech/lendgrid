@@ -36,6 +36,7 @@ import {
     DealLender
 } from '@/lib/api-types'
 import { dealLendersApi } from '@/lib/deal-lender-api'
+import { useSuperAdminPermissions } from '@/lib/super-admin-permissions'
 
 const CustomMedalIcon = ({ tier, className = "w-16 h-20" }: { tier: string; className?: string }) => {
     const t = (tier || '').toUpperCase()
@@ -286,6 +287,7 @@ interface CommissionRulesTabProps {
 }
 
 export function CommissionRulesTab({ aggregatorType }: CommissionRulesTabProps) {
+    const { canDelete } = useSuperAdminPermissions()
     const [searchTerm, setSearchTerm] = useState('')
     const [filterStatus, setFilterStatus] = useState<RuleStatus | ''>('')
     const [filterProductType, setFilterProductType] = useState('')
@@ -546,6 +548,7 @@ export function CommissionRulesTab({ aggregatorType }: CommissionRulesTabProps) 
     }
 
     const handleDeleteRule = async (id: string, currentRule: any) => {
+        if (!canDelete) return
         if (!confirm(`Are you sure you want to deactivate this commission rule?\n\nRule: ${currentRule.ruleName}\n\nThis will set the rule status to INACTIVE.`)) return
 
         try {
@@ -1375,22 +1378,24 @@ export function CommissionRulesTab({ aggregatorType }: CommissionRulesTabProps) 
                                                             </TooltipContent>
                                                         </Tooltip>
 
-                                                        <Tooltip>
-                                                            <TooltipTrigger asChild>
-                                                                <Button
-                                                                    variant="ghost"
-                                                                    size="sm"
-                                                                    className="text-red-300 hover:text-foreground hover:bg-red-600/20 rounded-lg"
-                                                                    onClick={() => handleDeleteRule(rule.id, rule)}
-                                                                    disabled={updateRuleMutation.isPending || rule.productType === "Payout Slab"}
-                                                                >
-                                                                    <Trash2 className="w-4 h-4" />
-                                                                </Button>
-                                                            </TooltipTrigger>
-                                                            <TooltipContent>
-                                                                <p>Deactivate Rule</p>
-                                                            </TooltipContent>
-                                                        </Tooltip>
+                                                        {canDelete && (
+                                                            <Tooltip>
+                                                                <TooltipTrigger asChild>
+                                                                    <Button
+                                                                        variant="ghost"
+                                                                        size="sm"
+                                                                        className="text-red-300 hover:text-foreground hover:bg-red-600/20 rounded-lg"
+                                                                        onClick={() => handleDeleteRule(rule.id, rule)}
+                                                                        disabled={updateRuleMutation.isPending || rule.productType === "Payout Slab"}
+                                                                    >
+                                                                        <Trash2 className="w-4 h-4" />
+                                                                    </Button>
+                                                                </TooltipTrigger>
+                                                                <TooltipContent>
+                                                                    <p>Deactivate Rule</p>
+                                                                </TooltipContent>
+                                                            </Tooltip>
+                                                        )}
                                                     </div>
                                                 </TableCell>
                                             </motion.tr>

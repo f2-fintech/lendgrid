@@ -45,6 +45,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
+import { useSuperAdminPermissions } from "@/lib/super-admin-permissions";
 import {
   assignOmsTeamMember,
   fetchAllOmsTeamAssignments,
@@ -95,6 +96,7 @@ function DesignationBadge({ designation }: { designation?: string }) {
 
 export function SuperAdminOmsTeams() {
   const { toast } = useToast();
+  const { canEditProfiles, canDelete } = useSuperAdminPermissions();
   const [users, setUsers] = useState<OmsUserItem[]>([]);
   const [assignments, setAssignments] = useState<OmsTeamAssignment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -208,6 +210,7 @@ export function SuperAdminOmsTeams() {
   };
 
   const handleAssignSubmit = async () => {
+    if (!canEditProfiles) return;
     if (!assignSupervisorId || !assignMemberId) {
       toast({
         title: "Selection Required",
@@ -243,6 +246,7 @@ export function SuperAdminOmsTeams() {
   };
 
   const handleRemoveAssignment = async (memberId: number, level: "l1" | "l2") => {
+    if (!canDelete) return;
     try {
       await removeOmsTeamMember({ memberId, level, role: "sales" });
       toast({
@@ -284,19 +288,21 @@ export function SuperAdminOmsTeams() {
             <RefreshCw className="w-4 h-4" />
             Refresh
           </Button>
-          <Button
-            size="sm"
-            onClick={() => {
-              setAssignLevel("l1");
-              setAssignSupervisorId("");
-              setAssignMemberId("");
-              setIsAssignOpen(true);
-            }}
-            className="gap-1.5"
-          >
-            <UserPlus className="w-4 h-4" />
-            Assign Member / TL
-          </Button>
+          {canEditProfiles && (
+            <Button
+              size="sm"
+              onClick={() => {
+                setAssignLevel("l1");
+                setAssignSupervisorId("");
+                setAssignMemberId("");
+                setIsAssignOpen(true);
+              }}
+              className="gap-1.5"
+            >
+              <UserPlus className="w-4 h-4" />
+              Assign Member / TL
+            </Button>
+          )}
         </div>
       </div>
 
@@ -414,16 +420,18 @@ export function SuperAdminOmsTeams() {
                                 </span>
                                 <DesignationBadge designation={repUser?.designation} />
                               </div>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="h-7 w-7 text-destructive hover:text-destructive"
-                                onClick={() => handleRemoveAssignment(rep.member_id, "l2")}
-                                title="Remove from Manager"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </Button>
+                              {canDelete && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-7 w-7 text-destructive hover:text-destructive"
+                                  onClick={() => handleRemoveAssignment(rep.member_id, "l2")}
+                                  title="Remove from Manager"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </Button>
+                              )}
                             </div>
                             {repSubordinates.length > 0 && (
                               <div className="pl-4 border-l-2 border-blue-500/30 space-y-1.5">
@@ -437,16 +445,18 @@ export function SuperAdminOmsTeams() {
                                           ({subUser?.email || ""})
                                         </span>
                                       </span>
-                                      <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon"
-                                        className="h-6 w-6 text-destructive/80 hover:text-destructive"
-                                        onClick={() => handleRemoveAssignment(sub.member_id, "l1")}
-                                        title="Remove from Team Leader"
-                                      >
-                                        <Trash2 className="w-3 h-3" />
-                                      </Button>
+                                      {canDelete && (
+                                        <Button
+                                          type="button"
+                                          variant="ghost"
+                                          size="icon"
+                                          className="h-6 w-6 text-destructive/80 hover:text-destructive"
+                                          onClick={() => handleRemoveAssignment(sub.member_id, "l1")}
+                                          title="Remove from Team Leader"
+                                        >
+                                          <Trash2 className="w-3 h-3" />
+                                        </Button>
+                                      )}
                                     </div>
                                   );
                                 })}
@@ -496,15 +506,17 @@ export function SuperAdminOmsTeams() {
                               return (
                                 <div key={sub.id} className="flex items-center justify-between text-xs">
                                   <span>{subUser?.username || `User #${sub.member_id}`}</span>
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    className="h-6 w-6 text-destructive/80 hover:text-destructive"
-                                    onClick={() => handleRemoveAssignment(sub.member_id, "l1")}
-                                  >
-                                    <Trash2 className="w-3 h-3" />
-                                  </Button>
+                                  {canDelete && (
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-6 w-6 text-destructive/80 hover:text-destructive"
+                                      onClick={() => handleRemoveAssignment(sub.member_id, "l1")}
+                                    >
+                                      <Trash2 className="w-3 h-3" />
+                                    </Button>
+                                  )}
                                 </div>
                               );
                             })}
@@ -560,13 +572,15 @@ export function SuperAdminOmsTeams() {
                         {l1 ? (
                           <div className="flex items-center gap-1.5">
                             <span>{l1.supervisor?.username || `#${l1.supervisor_id}`}</span>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveAssignment(emp.id, "l1")}
-                              className="text-destructive hover:underline text-[11px]"
-                            >
-                              Remove
-                            </button>
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveAssignment(emp.id, "l1")}
+                                className="text-destructive hover:underline text-[11px]"
+                              >
+                                Remove
+                              </button>
+                            )}
                           </div>
                         ) : (
                           <span className="text-muted-foreground">—</span>
@@ -576,13 +590,15 @@ export function SuperAdminOmsTeams() {
                         {l2 ? (
                           <div className="flex items-center gap-1.5">
                             <span>{l2.supervisor?.username || `#${l2.supervisor_id}`}</span>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveAssignment(emp.id, "l2")}
-                              className="text-destructive hover:underline text-[11px]"
-                            >
-                              Remove
-                            </button>
+                            {canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveAssignment(emp.id, "l2")}
+                                className="text-destructive hover:underline text-[11px]"
+                              >
+                                Remove
+                              </button>
+                            )}
                           </div>
                         ) : (
                           <span className="text-muted-foreground">—</span>
@@ -591,8 +607,11 @@ export function SuperAdminOmsTeams() {
                       <TableCell>
                         <Select
                           value={currentValue}
-                          disabled={savingUserId === emp.id}
-                          onValueChange={(val) => handleDesignationChange(emp.id, val)}
+                          disabled={!canEditProfiles || savingUserId === emp.id}
+                          onValueChange={(val) => {
+                            if (!canEditProfiles) return;
+                            void handleDesignationChange(emp.id, val);
+                          }}
                         >
                           <SelectTrigger className="h-8 text-xs">
                             <SelectValue placeholder={emp.designation || "Set designation"} />
