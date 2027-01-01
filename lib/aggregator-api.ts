@@ -161,6 +161,131 @@ export const aggregatorProfileApi = {
     }),
 
   /**
+   * Fetch all aggregator profiles (with full profile, statutory, bank & KYC fields) in batches for Excel export
+   */
+  exportAll: async (params?: { status?: string }): Promise<AggregatorProfile[]> => {
+    const pageSize = 150
+    let page = 1
+    let totalPages = 1
+    const all: AggregatorProfile[] = []
+
+    const query = `
+      query ExportAllAggregatorProfiles($paginationArgs: PaginationQuery!, $status: Status) {
+        findAllAggregatorProfiles(paginationArgs: $paginationArgs, status: $status) {
+          success
+          results {
+            _id
+            userId
+            companyName
+            companyId
+            aggregatorType
+            isOmsEnabled
+            rank
+            commissionRuleId
+            businessType
+            hasRegisteredBusiness
+            yearOfEstablishment
+            registeredAddress
+            city
+            state
+            pincode
+            websiteUrl
+            gstNumber
+            panNumber
+            aadhaarNumber
+            tanNumber
+            cinNumber
+            kycStatus
+            kycRejectionReason
+            kycApprovedAt
+            bankName
+            accountNumber
+            ifscCode
+            accountHolderName
+            documents {
+              aadhaarFront
+              aadhaarBack
+              panCard
+              gstCertificate
+              incorporationCertificate
+              bankStatement
+              cancelledCheque
+              addressProof
+            }
+            totalApplicationsSubmitted
+            totalApplicationsApproved
+            totalApplicationsDisbursed
+            totalDisbursedAmount
+            totalCommissionEarned
+            totalPaidOut
+            pendingPayout
+            referralCode
+            fixedCommissionPercent
+            lenderCommissions {
+              lenderName
+              commissionPercent
+            }
+            createdAt
+            updatedAt
+            sourcingType
+            omsReferredBy
+            omsReferral {
+              _id
+              employeeName
+              employeeCode
+              referralCode
+              designation
+            }
+            referredByAggregatorId
+            referredByReferralCode
+            referredByAggregator {
+              _id
+              companyName
+              referralCode
+              user {
+                username
+                email
+              }
+            }
+            teamMemberUsers {
+              _id
+            }
+            user {
+              _id
+              username
+              email
+              contact
+              role
+              status
+              createdAt
+              loginHistory
+            }
+          }
+          pages
+        }
+      }
+    `
+
+    while (page <= totalPages) {
+      const res = await gqlFetch<{ findAllAggregatorProfiles: PaginatedResponse<AggregatorProfile> }>({
+        query,
+        variables: {
+          paginationArgs: { page, limit: pageSize },
+          status: params?.status || null,
+        },
+      })
+      const payload = res?.findAllAggregatorProfiles
+      if (payload?.results?.length) {
+        all.push(...payload.results)
+      }
+      totalPages = Math.max(1, payload?.pages || 1)
+      page += 1
+    }
+
+    return all
+  },
+
+  /**
    * Get aggregator profile by ID
    */
   findOne: (id: string) =>
