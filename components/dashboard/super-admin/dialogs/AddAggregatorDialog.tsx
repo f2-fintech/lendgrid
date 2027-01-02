@@ -149,6 +149,7 @@ export function AddAggregatorDialog({
 
     const aggregatorType = watch("aggregatorType");
     const isChannelPartner = aggregatorType === "CHANNEL_PARTNER";
+    const usesPayoutSlab = aggregatorType === "CHANNEL_PARTNER" || aggregatorType === "SOURCER";
 
     useEffect(() => {
         if (isOpen) {
@@ -172,23 +173,23 @@ export function AddAggregatorDialog({
 
     useEffect(() => {
         if (isOpen && aggregatorType) {
-            // Fetch commission rules for this aggregatorType
+            // Fetch commission rules (shared Payout Slabs apply to both Channel Partner and Sourcer)
             commissionsApi.getRules({
                 page: 1,
                 limit: 100,
                 filters: {
                     status: RuleStatus.ACTIVE,
-                    aggregatorType: aggregatorType as AggregatorType,
+                    aggregatorType: (usesPayoutSlab ? AggregatorType.CHANNEL_PARTNER : aggregatorType) as AggregatorType,
                 }
             })
             .then(res => {
-                const rules = isChannelPartner
+                const rules = usesPayoutSlab
                     ? res.data.filter(rule => rule.productType === "Payout Slab")
                         .sort((a, b) => a.commissionRate - b.commissionRate)
                     : res.data || [];
                 setActiveRules(rules);
                 if (rules.length > 0) {
-                    const initial = isChannelPartner ? rules.find(rule => rule.commissionRate === 1) : rules[0];
+                    const initial = usesPayoutSlab ? rules.find(rule => rule.commissionRate === 1) : rules[0];
                     setValue("commissionRuleId", initial?.id || "");
                 } else {
                     setValue("commissionRuleId", "");
@@ -620,7 +621,7 @@ export function AddAggregatorDialog({
                             {/* Commission Rule Select */}
                             <div>
                                 <Label htmlFor="commissionRuleId" className="text-sm font-medium">
-                                    {isChannelPartner ? "Payout Slab" : "Commission Rule"} <span className="text-red-400">*</span>
+                                    {usesPayoutSlab ? "Payout Slab" : "Commission Rule"} <span className="text-red-400">*</span>
                                 </Label>
                                 <Controller
                                     control={control}

@@ -530,7 +530,7 @@ export function SuperAdminAggregators() {
         const matchedSlab = slabs.find((rule) => rule.id === agg.commissionRuleId)
         const rate = matchedSlab?.commissionRate ?? agg.fixedCommissionPercent
         const slabLabel =
-          agg.aggregatorType === 'CHANNEL_PARTNER'
+          agg.aggregatorType === 'CHANNEL_PARTNER' || agg.aggregatorType === 'SOURCER'
             ? rate == null
               ? 'Not set'
               : matchedSlab
