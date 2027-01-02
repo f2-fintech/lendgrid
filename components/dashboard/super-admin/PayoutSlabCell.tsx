@@ -22,7 +22,7 @@ export function PayoutSlabCell({ partner, slabs, loading, editable }: Props) {
   const rate = current?.commissionRate ?? partner.fixedCommissionPercent
   const label = rate == null ? 'Not set' : `${rate}%`
 
-  if (partner.aggregatorType !== 'CHANNEL_PARTNER') return <span className="text-muted-foreground">—</span>
+  if (partner.aggregatorType !== 'CHANNEL_PARTNER' && partner.aggregatorType !== 'SOURCER') return <span className="text-muted-foreground">—</span>
   if (!editable) return <span>{label}</span>
 
   function changeOpen(next: boolean) {
